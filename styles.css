@@ -1996,6 +1996,15 @@ body.mobile-scaled-shell #game-shell {
 }
 
 /* Settings & Hit Feedback */
+.settings-single {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+.settings-single .toggle-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
 .settings-grid {
   display: grid;
   grid-template-columns: 1.15fr 1fr;

@@ -1344,7 +1344,7 @@ export class WorldMap {
 
     ctx.font = '700 9px "Microsoft YaHei", sans-serif';
     ctx.fillStyle = 'rgba(186, 230, 253, 0.82)';
-    ctx.fillText('开放战区 3200m', 6, size - 5);
+    ctx.fillText(this.stage?.name || '战区雷达', 6, size - 5);
 
     ctx.restore();
   }

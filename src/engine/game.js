@@ -1,10 +1,10 @@
 import { getCharacterById, resolveCharacterWithOutfit } from '../data/characters.js?v=15';
-import { getStageById } from '../data/stages.js';
+import { getStageById } from '../data/stages.js?v=19';
 import { UPGRADES, rollUpgradeChoices } from '../data/upgrades.js?v=10';
 import { VFXSystem } from './vfx.js?v=13';
 import { fireBasicAttack, castSkill, grantClaudePages } from './skills.js?v=13';
 import { createEnemy, createBoss, updateEnemyAI, renderEnemy } from './enemies.js?v=16';
-import { WorldMap } from './world.js?v=18';
+import { WorldMap } from './world.js?v=19';
 
 export const DIFFICULTY_MODES = {
   normal: { id: 'normal', label: '标准挑战', hpMult: 0.88, bossHp: 0.88, dmg: 0.88, bulletSpd: 0.94, spawnRate: 0.95, crystalMult: 1.0 },
@@ -232,7 +232,7 @@ export class GameEngine {
       claudeMobileSanc: false,
       claudeSealAuto: 0,
       upgradeStacks: {},
-      netInput: { mx: 0, my: 0, aim: 0, fire: false, auto: true },
+      netInput: { mx: 0, my: 0, aim: 0, fire: false, auto: false },
       walkPhase: 0,
       anim: {
         moving: false,
@@ -305,7 +305,17 @@ export class GameEngine {
     this.char = resolveCharacterWithOutfit(charId, outfitId);
     this.stage = getStageById(stageId);
     this.difficultyCfg = DIFFICULTY_MODES[difficultyId] || DIFFICULTY_MODES.normal;
-    this.world.init(this.stage, this.assets.get(`stage:${this.stage.id}`));
+    const stageImg = this.assets.get(`stage:${this.stage.id}`);
+    this.world.init(this.stage, stageImg);
+    if (!stageImg) {
+      const targetStage = this.stage;
+      this.assets.ensureLoaded(`stage:${targetStage.id}`).then((img) => {
+        if (img && this.stage === targetStage) this.world.buildSeamlessFloor(img, targetStage);
+      });
+    }
+    this.assets.ensureLoaded(`sprite:${this.char.id}`);
+    this.assets.ensureLoaded(`sprite:${this.char.id}:${this.char.outfitId || 'default'}`);
+    this.assets.ensureLoaded(`portrait:${this.char.id}:${this.char.outfitId || 'default'}`);
     this.arena = this.world.bounds;
     const meta = this.save.getMetaBonuses();
 
@@ -331,6 +341,8 @@ export class GameEngine {
           spawnDx: Math.cos(ang) * 76,
           spawnDy: Math.sin(ang) * 76,
         });
+        this.assets.ensureLoaded(`sprite:${m.charId}`);
+        this.assets.ensureLoaded(`sprite:${m.charId}:${m.outfitId || 'default'}`);
         this.teammates.set(m.peerId, tm);
       }
     }
@@ -364,10 +376,7 @@ export class GameEngine {
     this.victoryShown = false;
     this.endlessMode = false;
 
-    this.setSkillShowcase(
-      this.char.passive.name,
-      `${this.char.outfit} · ${this.save.data.settings.autoAttack ? '自动普攻' : '手动普攻'}`
-    );
+    this.setSkillShowcase(this.char.passive.name, this.char.outfit);
 
     this.camera.x = this.player.x - this.width / 2;
     this.camera.y = this.player.y - this.height / 2;
@@ -467,13 +476,23 @@ export class GameEngine {
   getPlayerSprite(actor = this.player) {
     const p = actor;
     if (!p) return null;
-    return this.assets.get(`sprite:${p.char.id}:${p.outfitId || 'default'}`) || this.assets.get(`sprite:${p.char.id}`);
+    const skinKey = `sprite:${p.char.id}:${p.outfitId || 'default'}`;
+    const skinImg = this.assets.get(skinKey);
+    if (skinImg && skinImg.complete && skinImg.naturalWidth > 0) return skinImg;
+    const baseImg = this.assets.get(`sprite:${p.char.id}`);
+    if (baseImg && baseImg.complete && baseImg.naturalWidth > 0) return baseImg;
+    return null;
   }
 
   getPlayerPortrait(actor = this.player) {
     const p = actor;
     if (!p) return null;
-    return this.assets.get(`portrait:${p.char.id}:${p.outfitId || 'default'}`) || this.assets.get(`portrait:${p.char.id}`);
+    const skinKey = `portrait:${p.char.id}:${p.outfitId || 'default'}`;
+    const skinImg = this.assets.get(skinKey);
+    if (skinImg && skinImg.complete && skinImg.naturalWidth > 0) return skinImg;
+    const baseImg = this.assets.get(`portrait:${p.char.id}`);
+    if (baseImg && baseImg.complete && baseImg.naturalWidth > 0) return baseImg;
+    return null;
   }
 
   getPlayerAttackPower() {
@@ -1346,7 +1365,7 @@ export class GameEngine {
       ? this.world.chests.find((ch) => Math.hypot(ch.x - p.x, ch.y - p.y) <= 340)
       : null;
     const autoTarget = nearest || nearestChest;
-    if (autoAtk && autoTarget) {
+    if ((autoAtk || this.input.touchAttackHeld) && autoTarget) {
       p.aimAngle = Math.atan2(autoTarget.y - p.y, autoTarget.x - p.x);
       if (!move.moving) p.flipX = Math.cos(p.aimAngle) < 0;
     } else if (this.input.mouse.active) {
@@ -2240,19 +2259,28 @@ export class GameEngine {
     if (p.flipX) ctx.scale(-1, 1);
 
     const sprite = this.getPlayerSprite(p);
-    const sz = 82;
+    const sz = 90;
     if (p.downed) {
       ctx.globalAlpha = 0.42;
     } else if (p.invuln > 0 && Math.floor(t * 22) % 2 === 0 && p.hitFlash > 0) {
       ctx.globalAlpha = 0.52;
     }
     if (sprite) {
-      ctx.drawImage(sprite, -sz / 2, -sz + 8, sz, sz);
+      ctx.drawImage(sprite, -sz / 2, -sz + 10, sz, sz);
     } else {
-      ctx.fillStyle = p.char.primaryColor;
+      // Crisp stylized stand-in only during first-load decode frames (never invisible!)
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = p.char.primaryColor;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, -24, p.radius, 0, Math.PI * 2);
+      ctx.arc(0, -24, 22, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p.char.index || 'AI', 0, -24);
     }
     ctx.restore();
 
@@ -3347,7 +3375,7 @@ export class GameEngine {
     const move = p.downed ? { x: 0, y: 0, moving: false } : this.input.getMoveVector();
     const autoAtk = this.save.data.settings.autoAttack;
     const nearE = this.findNearestEnemy(p.x, p.y, p.char.stats.range + 180);
-    if (autoAtk && nearE) {
+    if ((autoAtk || this.input.touchAttackHeld) && nearE) {
       p.aimAngle = Math.atan2(nearE.y - p.y, nearE.x - p.x);
       if (!move.moving) p.flipX = Math.cos(p.aimAngle) < 0;
     } else if (this.input.mouse.active) {

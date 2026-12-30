@@ -1,8 +1,7 @@
 import { CHARACTERS, getCharacterById, getCharacterOutfit } from '../data/characters.js?v=15';
-import { STAGES, getStageById } from '../data/stages.js';
+import { STAGES, getStageById } from '../data/stages.js?v=19';
 import { UPGRADES, RARITY_META, rollUpgradeChoices } from '../data/upgrades.js?v=10';
-import { ACHIEVEMENTS, FEEDBACK_PRESETS, GUIDE_SECTIONS, SHOP_UPGRADES } from '../data/meta.js?v=13';
-import { VFXSystem } from '../engine/vfx.js?v=13';
+import { ACHIEVEMENTS, FEEDBACK_PRESETS, GUIDE_SECTIONS, SHOP_UPGRADES } from '../data/meta.js?v=19';
 
 export class ScreenManager {
   constructor({ save, audio, assets, game, hud, coop = null }) {
@@ -18,11 +17,6 @@ export class ScreenManager {
     this.lobbyTab = 'skills'; // 'skills' | 'cards'
     this.currentLevelUpChoices = [];
     this.currentLevelUpSub = null;
-    this.previewVfx = new VFXSystem();
-    this.previewDummyFlash = 0;
-    this.previewDummyShake = 0;
-    this.previewRaf = null;
-    this.previewRunning = false;
 
     this.titleFxRaf = null;
     this.titleFxRunning = false;
@@ -147,11 +141,7 @@ export class ScreenManager {
           <span class="career-chip">👑 Boss 击破<strong>${stats.totalBosses}</strong></span>
         `;
       } else {
-        strip.innerHTML = `
-          <span class="career-chip">✨ 初始赠送<strong>80 结晶</strong>（可立即强化）</span>
-          <span class="career-chip">👗 全部角色<strong>15 套换装</strong>免费切换</span>
-          <span class="career-chip">🎯 支持<strong>自动/手动普攻</strong>与键鼠触控</span>
-        `;
+        strip.innerHTML = '';
       }
     }
   }
@@ -261,6 +251,7 @@ export class ScreenManager {
       const ch = getCharacterById(cid);
       const skin = getCharacterOutfit(ch, oid);
       const sprite = this.assets.get(`sprite:${cid}:${oid}`) || this.assets.get(`sprite:${cid}`);
+      if (!sprite) this.assets.ensureLoaded(`sprite:${cid}:${oid}`);
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const cx = canvas.width / 2;
@@ -952,7 +943,6 @@ export class ScreenManager {
     }
     this.renderSettingsValues();
     document.getElementById('modal-settings').classList.remove('hidden');
-    this.startPreviewLoop();
   }
 
   renderSettingsValues() {
@@ -968,13 +958,14 @@ export class ScreenManager {
         this.audio.playUiClick();
         this.save.applyFeedbackPreset(btn.dataset.preset);
         this.renderSettingsValues();
-        this.triggerPreviewHit(true);
       });
     });
 
     const setRange = (id, valId, val) => {
-      document.getElementById(id).value = val;
-      document.getElementById(valId).textContent = `${val}%`;
+      const el = document.getElementById(id);
+      const ve = document.getElementById(valId);
+      if (el) el.value = val;
+      if (ve) ve.textContent = `${val}%`;
     };
     setRange('rng-shake', 'val-shake', fb.shakeIntensity);
     setRange('rng-font', 'val-font', fb.damageFontSize);
@@ -982,120 +973,18 @@ export class ScreenManager {
     setRange('rng-bgm', 'val-bgm', s.bgmVolume);
     setRange('rng-sfx', 'val-sfx', s.sfxVolume);
 
-    document.getElementById('chk-fb-shake').checked = !!fb.screenShake;
-    const smartChk = document.getElementById('chk-fb-smart');
-    if (smartChk) smartChk.checked = fb.smartShakeLimit !== false;
-    document.getElementById('chk-fb-nums').checked = !!fb.damageNumbers;
-    document.getElementById('chk-fb-hitstop').checked = !!fb.hitstop;
-    document.getElementById('chk-fb-flash').checked = !!fb.hitFlash;
-    document.getElementById('chk-fb-crit').checked = !!fb.critVfx;
-    document.getElementById('chk-mirror-hud').checked = !!s.mirrorHud;
+    const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
+    setChk('chk-auto-attack', s.autoAttack);
+    setChk('chk-fb-shake', fb.screenShake);
+    setChk('chk-fb-smart', fb.smartShakeLimit !== false);
+    setChk('chk-fb-nums', fb.damageNumbers);
+    setChk('chk-fb-hitstop', fb.hitstop);
+    setChk('chk-fb-flash', fb.hitFlash);
+    setChk('chk-fb-crit', fb.critVfx);
+    setChk('chk-mirror-hud', s.mirrorHud);
   }
 
-  triggerPreviewHit(heavy = true) {
-    this.audio.unlock();
-    const fb = this.save.data.settings.feedback;
-    const dmg = heavy ? 1120 + Math.floor(Math.random() * 340) : 220 + Math.floor(Math.random() * 90);
-    this.audio.playHit(heavy, heavy);
-    if (fb.hitFlash) this.previewDummyFlash = 0.14;
-    this.previewDummyShake = heavy ? 10 : 5;
-    this.previewVfx.triggerFeedback(fb, { heavy, crit: heavy, shake: heavy ? 7.5 : 0, hitstop: 0.036, vibrateMs: 24, priority: heavy ? 'event' : 'normal' });
-    this.previewVfx.spawnHitSpark(340, 152, { color: heavy ? '#fde047' : '#38bdf8', secondary: '#ffffff', crit: heavy, heavy });
-    this.previewVfx.spawnBeam(120, 152, 338, 152, {
-      color: heavy ? '#fbbf24' : '#38bdf8',
-      coreColor: '#ffffff',
-      width: heavy ? 22 : 11,
-      duration: 0.24,
-    });
-    if (fb.critVfx || !heavy) {
-      this.previewVfx.spawnRing(340, 152, { startR: 12, endR: heavy ? 95 : 55, color: heavy ? '#fde047' : '#38bdf8', duration: 0.35, runes: heavy });
-      this.previewVfx.spawnParticles(340, 152, {
-        count: heavy ? 22 : 10,
-        color: heavy ? '#fde047' : '#38bdf8',
-        secondaryColor: '#f43f5e',
-        speedMax: 240,
-        shape: 'star',
-      });
-    }
-    this.previewVfx.spawnDamageNumber(340, 118, dmg, { crit: heavy, heavy, fb });
-  }
-
-  startPreviewLoop() {
-    if (this.previewRunning) return;
-    this.previewRunning = true;
-    const canvas = document.getElementById('preview-canvas');
-    const ctx = canvas.getContext('2d');
-    let last = performance.now();
-
-    const step = (now) => {
-      if (!this.previewRunning) return;
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-
-      if (this.previewVfx.hitstopTimer > 0) {
-        this.previewVfx.hitstopTimer = Math.max(0, this.previewVfx.hitstopTimer - dt);
-        this.previewVfx.update(dt * 0.2);
-      } else {
-        this.previewVfx.update(dt);
-        if (this.previewDummyFlash > 0) this.previewDummyFlash = Math.max(0, this.previewDummyFlash - dt);
-        if (this.previewDummyShake > 0) this.previewDummyShake = Math.max(0, this.previewDummyShake - dt * 35);
-      }
-
-      const sh = this.previewVfx.getShakeOffset();
-      ctx.save();
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.translate(sh.x, sh.y);
-
-      const bg = this.assets.get(`stage:${this.save.data.selectedStage || 'void'}`);
-      if (bg) {
-        ctx.drawImage(bg, 0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = 'rgba(4, 9, 22, 0.35)';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      } else {
-        ctx.fillStyle = '#091126';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      }
-
-      // Draw selected AI girl on left
-      const charId = this.save.data.selectedChar || 'gpt';
-      const spr = this.assets.get(`sprite:${charId}`);
-      if (spr) {
-        ctx.drawImage(spr, 70, 96, 102, 102);
-      }
-
-      // Draw training dummy on right
-      const dx = 340 + (Math.random() - 0.5) * this.previewDummyShake;
-      const dy = 152;
-      ctx.save();
-      ctx.translate(dx, dy);
-      ctx.fillStyle = this.previewDummyFlash > 0 ? '#ffffff' : '#1e293b';
-      ctx.strokeStyle = this.previewDummyFlash > 0 ? '#fde047' : '#38bdf8';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, 32, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = 'bold 12px "Microsoft YaHei", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('测试木桩', 0, 0);
-      ctx.restore();
-
-      this.previewVfx.renderForegroundEffects(ctx);
-      ctx.restore();
-      this.previewRaf = requestAnimationFrame(step);
-    };
-    this.previewRaf = requestAnimationFrame(step);
-  }
-
-  stopPreviewLoop() {
-    this.previewRunning = false;
-    if (this.previewRaf) {
-      cancelAnimationFrame(this.previewRaf);
-      this.previewRaf = null;
-    }
-  }
+  stopPreviewLoop() {}
 
   openMeta(kind) {
     this.audio.playUiClick();
@@ -1357,7 +1246,7 @@ export class ScreenManager {
       }
     });
 
-    document.getElementById('chk-select-auto').addEventListener('change', (e) => {
+    document.getElementById('chk-select-auto')?.addEventListener('change', (e) => {
       this.save.data.settings.autoAttack = e.target.checked;
       this.save.save();
     });
@@ -1367,13 +1256,13 @@ export class ScreenManager {
 
     // HUD buttons
     document.getElementById('btn-hud-pause').addEventListener('click', () => this.showPause());
-    document.getElementById('btn-hud-feedback').addEventListener('click', () => {
+    document.getElementById('btn-hud-feedback')?.addEventListener('click', () => {
       if (this.game.state === 'playing') {
         this.game.pause();
         this.openSettings(true);
       }
     });
-    document.getElementById('btn-toggle-auto').addEventListener('click', () => {
+    document.getElementById('btn-toggle-auto')?.addEventListener('click', () => {
       this.audio.playUiClick();
       this.save.data.settings.autoAttack = !this.save.data.settings.autoAttack;
       this.save.save();
@@ -1441,15 +1330,19 @@ export class ScreenManager {
     bindRange('rng-sfx', 'val-sfx', (v) => { this.save.data.settings.sfxVolume = v; });
 
     const bindChk = (id, cb) => {
-      document.getElementById(id).addEventListener('change', (e) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('change', (e) => {
         cb(e.target.checked);
         this.save.save();
       });
     };
+    bindChk('chk-auto-attack', (v) => {
+      this.save.data.settings.autoAttack = v;
+      this.hud.syncLayout(this.save.data.settings);
+    });
     bindChk('chk-fb-shake', (v) => { this.save.data.settings.feedback.screenShake = v; });
-    if (document.getElementById('chk-fb-smart')) {
-      bindChk('chk-fb-smart', (v) => { this.save.data.settings.feedback.smartShakeLimit = v; });
-    }
+    bindChk('chk-fb-smart', (v) => { this.save.data.settings.feedback.smartShakeLimit = v; });
     bindChk('chk-fb-nums', (v) => { this.save.data.settings.feedback.damageNumbers = v; });
     bindChk('chk-fb-hitstop', (v) => { this.save.data.settings.feedback.hitstop = v; });
     bindChk('chk-fb-flash', (v) => { this.save.data.settings.feedback.hitFlash = v; });
@@ -1459,16 +1352,8 @@ export class ScreenManager {
       this.hud.syncLayout(this.save.data.settings);
     });
 
-    document.getElementById('btn-test-hit').addEventListener('click', () => this.triggerPreviewHit(true));
-    document.getElementById('btn-test-combo').addEventListener('click', () => {
-      [0, 120, 240, 360, 500].forEach((ms, i) => {
-        setTimeout(() => this.triggerPreviewHit(i === 4), ms);
-      });
-    });
-
     document.getElementById('btn-settings-close').addEventListener('click', () => {
       this.audio.playUiClick();
-      this.stopPreviewLoop();
       document.getElementById('modal-settings').classList.add('hidden');
       if (this.returnToPause) {
         this.returnToPause = false;

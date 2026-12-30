@@ -58,8 +58,10 @@ export class HudController {
 
   syncLayout(settings) {
     this.el.controls.classList.toggle('mirrored', !!settings.mirrorHud);
-    this.el.autoBtn.classList.toggle('active', !!settings.autoAttack);
-    this.el.autoBtn.textContent = settings.autoAttack ? '自动普攻' : '手动普攻';
+    if (this.el.autoBtn) {
+      this.el.autoBtn.classList.toggle('active', !!settings.autoAttack);
+      this.el.autoBtn.textContent = settings.autoAttack ? '自动普攻' : '手动普攻';
+    }
   }
 
   update(game) {
@@ -116,7 +118,7 @@ export class HudController {
     this.el.buffs.innerHTML = chips.join('');
 
     this.el.showcaseTitle.textContent = game.showcase.title || p.char.passive.name;
-    this.el.showcaseSub.textContent = `${p.char.outfit} · ${game.save.data.settings.autoAttack ? '自动普攻' : '手动普攻'}`;
+    this.el.showcaseSub.textContent = p.char.outfit;
 
     // Boss bar
     const boss = game.enemies.find((e) => e.isBoss);

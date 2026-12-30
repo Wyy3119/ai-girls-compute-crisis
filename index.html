@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>AI娘 算力危机 · AI GIRLS / COMPUTE CRISIS V1.7.0</title>
-  <link rel="stylesheet" href="./styles.css?v=17" />
+  <link rel="stylesheet" href="./styles.css?v=19" />
 </head>
 <body>
   <div id="app">
@@ -45,11 +45,10 @@
           <div id="hud-showcase" class="skill-showcase">
             <div class="showcase-head">
               <span id="hud-showcase-char">01 / GPT 白龙娘</span>
-              <span id="hud-showcase-sub">星夜礼装 · 自动普攻</span>
+              <span id="hud-showcase-sub">白龙礼装</span>
             </div>
             <div class="showcase-body">
               <div id="hud-showcase-title" class="showcase-title">龙娘军团</div>
-              <div id="hud-showcase-tag" class="showcase-tag">ACTIVE</div>
             </div>
           </div>
         </div>
@@ -79,10 +78,6 @@
               <span id="hud-stage-name">虚空核心</span>
               <strong id="hud-timer">00:00</strong>
             </div>
-          </div>
-          <div class="hud-quick-actions">
-            <button id="btn-toggle-auto" class="toggle-pill active">自动普攻</button>
-            <button id="btn-hud-feedback" class="toggle-pill subtle">打击反馈</button>
           </div>
           <div id="hud-combo" class="combo-box hidden">
             <span id="hud-combo-num" class="combo-num">0x</span>
@@ -129,7 +124,7 @@
       <!-- ================= TITLE SCREEN (AAA ANIME LOBBY) ================= -->
       <div id="screen-title" class="screen overlay-screen">
         <div class="title-bg">
-          <img src="./assets/title-key-art.png?v=2" alt="AI Girls Key Art" class="title-bg-img" />
+          <img src="./assets/title-key-art.jpg?v=19" alt="AI Girls Key Art" class="title-bg-img" />
           <canvas id="title-fx-canvas" width="1280" height="720"></canvas>
           <div class="title-scrim"></div>
         </div>
@@ -137,8 +132,7 @@
           <!-- Top Utility Bar -->
           <div class="title-top-bar">
             <div class="title-top-left">
-              <span class="version-pill"><i class="live-dot"></i>ONLINE // V1.7.0</span>
-              <span class="feature-pill">5 位 AI 战姬 · 54 肉鸽构筑 · 15 套换装</span>
+              <span class="version-pill">AI GIRLS · V1.7</span>
             </div>
             <div class="title-top-right">
               <div class="crystal-pill">
@@ -199,7 +193,7 @@
       <!-- ================= FULL-VIEWPORT CHARACTER & STAGE LOBBY ================= -->
       <div id="screen-select" class="screen select-lobby hidden">
         <div class="lobby-bg">
-          <img id="lobby-stage-bg" src="./assets/stages/void.png" alt="stage backdrop" />
+          <img id="lobby-stage-bg" src="./assets/stages/void.jpg" alt="stage backdrop" />
           <div id="lobby-theme-glow" class="lobby-theme-glow"></div>
           <div class="lobby-grid-overlay"></div>
         </div>
@@ -210,7 +204,6 @@
             <div class="lobby-topbar-left">
               <button class="btn-lobby-back" data-back="title">‹ 返回主界面</button>
               <div class="lobby-heading">
-                <span class="lobby-kicker">SQUAD DEPLOYMENT // 01-05</span>
                 <h2>出击编队 · 选择 AI 战姬与战区</h2>
               </div>
             </div>
@@ -235,9 +228,9 @@
                 </div>
 
                 <!-- Live animated chibi sprite preview! -->
-                <div class="chibi-live-box" title="局内实机造型与环绕特效实时预览">
+                <div class="chibi-live-box" title="局内造型预览">
                   <canvas id="select-preview-canvas" width="170" height="170"></canvas>
-                  <span class="chibi-live-tag">LIVE 实机造型</span>
+                  <span class="chibi-live-tag">造型预览</span>
                 </div>
 
                 <div class="heroine-bottom-meta">
@@ -269,13 +262,9 @@
               <div class="lobby-deploy-panel">
                 <div class="difficulty-row" id="difficulty-row"></div>
                 <div class="select-footer-bar">
-                  <label class="inline-check auto-toggle-chip">
-                    <input type="checkbox" id="chk-select-auto" />
-                    <span>开局自动普攻</span>
-                  </label>
                   <button id="btn-launch-run" class="btn-launch">
                     <div class="cta-shine"></div>
-                    <span>▶ 立即出击 DEPLOY</span>
+                    <span>▶ 立即出击</span>
                   </button>
                 </div>
               </div>
@@ -313,7 +302,7 @@
           <div id="pause-build-strip" class="build-strip compact hidden"></div>
           <div class="pause-actions">
             <button id="btn-pause-resume" class="btn-primary-hero small">▶ 继续战斗</button>
-            <button id="btn-pause-settings" class="btn-menu full">⚙️ 打击反馈与按键布局设置</button>
+            <button id="btn-pause-settings" class="btn-menu full">⚙️ 游戏设置</button>
             <button id="btn-pause-restart" class="btn-menu full">🔄 重新开始本局</button>
             <button id="btn-pause-quit" class="btn-menu full danger">🏠 返回主界面（结算当前收益）</button>
           </div>
@@ -339,68 +328,58 @@
         </div>
       </div>
 
-      <!-- ================= SETTINGS & HIT FEEDBACK PREVIEW ================= -->
+      <!-- ================= SETTINGS MODAL ================= -->
       <div id="modal-settings" class="screen modal-screen hidden">
-        <div class="panel-shell wide">
+        <div class="panel-shell medium">
           <div class="panel-header">
             <div>
-              <h2>设置 · 打击反馈调校台</h2>
-              <p>实时调整震屏、命中停顿、暴击特效与双端 HUD 布局，并在右侧预览木桩试打手感</p>
+              <h2>⚙️ 游戏设置</h2>
+              <p>调整音量、操作方式、打击手感与双端键位布局</p>
             </div>
             <button id="btn-settings-close" class="btn-close">完成</button>
           </div>
 
-          <div class="settings-grid">
-            <div class="settings-col">
-              <div class="section-label">打击反馈预设</div>
-              <div id="fb-presets" class="preset-row"></div>
-
+          <div class="settings-single">
+            <div class="section-label">音量控制</div>
+            <div class="audio-sliders">
               <div class="slider-group">
-                <div class="slider-head"><span>震屏强度</span><strong id="val-shake">70%</strong></div>
-                <input id="rng-shake" type="range" min="0" max="120" value="70" />
+                <div class="slider-head"><span>音乐 BGM</span><strong id="val-bgm">42%</strong></div>
+                <input id="rng-bgm" type="range" min="0" max="100" value="42" />
+              </div>
+              <div class="slider-group">
+                <div class="slider-head"><span>战斗音效 SFX</span><strong id="val-sfx">72%</strong></div>
+                <input id="rng-sfx" type="range" min="0" max="100" value="72" />
+              </div>
+            </div>
+
+            <div class="section-label" style="margin-top: 8px;">打击感预设</div>
+            <div id="fb-presets" class="preset-row"></div>
+
+            <div class="audio-sliders">
+              <div class="slider-group">
+                <div class="slider-head"><span>震屏强度</span><strong id="val-shake">55%</strong></div>
+                <input id="rng-shake" type="range" min="0" max="120" value="55" />
               </div>
               <div class="slider-group">
                 <div class="slider-head"><span>伤害字号</span><strong id="val-font">110%</strong></div>
                 <input id="rng-font" type="range" min="75" max="150" value="110" />
               </div>
-              <div class="slider-group">
-                <div class="slider-head"><span>手机振动</span><strong id="val-vib">45%</strong></div>
-                <input id="rng-vib" type="range" min="0" max="100" value="45" />
-              </div>
-
-              <div class="toggle-grid">
-                <label class="switch-card"><input id="chk-fb-shake" type="checkbox" /><span>屏幕震动</span></label>
-                <label class="switch-card"><input id="chk-fb-smart" type="checkbox" /><span>智能防晕震</span></label>
-                <label class="switch-card"><input id="chk-fb-nums" type="checkbox" /><span>伤害数字</span></label>
-                <label class="switch-card"><input id="chk-fb-hitstop" type="checkbox" /><span>命中停顿</span></label>
-                <label class="switch-card"><input id="chk-fb-flash" type="checkbox" /><span>命中闪光</span></label>
-                <label class="switch-card"><input id="chk-fb-crit" type="checkbox" /><span>暴击斩光</span></label>
-                <label class="switch-card"><input id="chk-mirror-hud" type="checkbox" /><span>镜像键位（右摇杆）</span></label>
-              </div>
-
-              <div class="section-label" style="margin-top: 12px;">音量控制</div>
-              <div class="audio-sliders">
-                <div class="slider-group">
-                  <div class="slider-head"><span>音乐 BGM</span><strong id="val-bgm">42%</strong></div>
-                  <input id="rng-bgm" type="range" min="0" max="100" value="42" />
-                </div>
-                <div class="slider-group">
-                  <div class="slider-head"><span>战斗音效 SFX</span><strong id="val-sfx">72%</strong></div>
-                  <input id="rng-sfx" type="range" min="0" max="100" value="72" />
-                </div>
-              </div>
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>手机振动</span><strong id="val-vib">40%</strong></div>
+              <input id="rng-vib" type="range" min="0" max="100" value="40" />
             </div>
 
-            <div class="settings-preview-col">
-              <div class="section-label">试打预览 · LIVE HIT FEEDBACK ARENA</div>
-              <div class="preview-canvas-wrap">
-                <canvas id="preview-canvas" width="480" height="290"></canvas>
-              </div>
-              <div class="preview-actions">
-                <button id="btn-test-hit" class="btn-primary-hero small">💥 试打一下（重击暴击）</button>
-                <button id="btn-test-combo" class="btn-menu">⚡ 五连斩测试</button>
-              </div>
-              <p class="preview-hint">手机振动效果取决于设备与浏览器权限；震屏、命中停顿、闪光和字号可在此即时预览。</p>
+            <div class="section-label" style="margin-top: 8px;">战斗与操作选项</div>
+            <div class="toggle-grid">
+              <label class="switch-card"><input id="chk-auto-attack" type="checkbox" /><span>辅助自动普攻</span></label>
+              <label class="switch-card"><input id="chk-mirror-hud" type="checkbox" /><span>镜像键位（右摇杆）</span></label>
+              <label class="switch-card"><input id="chk-fb-smart" type="checkbox" /><span>智能防晕震</span></label>
+              <label class="switch-card"><input id="chk-fb-shake" type="checkbox" /><span>屏幕震动</span></label>
+              <label class="switch-card"><input id="chk-fb-nums" type="checkbox" /><span>伤害数字</span></label>
+              <label class="switch-card"><input id="chk-fb-hitstop" type="checkbox" /><span>命中停顿</span></label>
+              <label class="switch-card"><input id="chk-fb-flash" type="checkbox" /><span>命中闪光</span></label>
+              <label class="switch-card"><input id="chk-fb-crit" type="checkbox" /><span>暴击斩光</span></label>
             </div>
           </div>
         </div>
@@ -506,6 +485,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=18"></script>
+  <script type="module" src="./src/main.js?v=19"></script>
 </body>
 </html>

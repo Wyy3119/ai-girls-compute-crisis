@@ -1,11 +1,29 @@
-import { SaveManager } from './engine/storage.js?v=16';
+import { SaveManager } from './engine/storage.js?v=19';
 import { SoundEngine } from './engine/audio.js';
-import { AssetStore } from './engine/assets.js?v=15';
+import { AssetStore } from './engine/assets.js?v=19';
 import { InputController } from './engine/input.js?v=17';
-import { GameEngine } from './engine/game.js?v=18';
+import { GameEngine } from './engine/game.js?v=19';
 import { CoopManager } from './engine/coop.js?v=18';
-import { HudController } from './ui/hud.js?v=17';
-import { ScreenManager } from './ui/screens.js?v=17';
+import { HudController } from './ui/hud.js?v=19';
+import { ScreenManager } from './ui/screens.js?v=19';
+
+// Compatibility polyfill for older mobile Safari / Android WebView / WeChat browsers lacking Canvas roundRect
+if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function roundRectPolyfill(x, y, w, h, radii = 0) {
+    const r = Math.max(0, Math.min(Array.isArray(radii) ? radii[0] : radii, Math.abs(w) / 2, Math.abs(h) / 2));
+    this.moveTo(x + r, y);
+    this.lineTo(x + w - r, y);
+    this.quadraticCurveTo(x + w, y, x + w, y + r);
+    this.lineTo(x + w, y + h - r);
+    this.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    this.lineTo(x + r, y + h);
+    this.quadraticCurveTo(x, y + h, x, y + h - r);
+    this.lineTo(x, y + r);
+    this.quadraticCurveTo(x, y, x + r, y);
+    this.closePath();
+    return this;
+  };
+}
 
 async function bootstrap() {
   const canvas = document.getElementById('game-canvas');
