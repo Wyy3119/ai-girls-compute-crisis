@@ -48,6 +48,7 @@ html, body {
   height: min(100vh, calc(100vw * 9 / 16));
   background: #050814;
   overflow: hidden;
+  touch-action: none;
   box-shadow: 0 0 60px rgba(56, 189, 248, 0.16), 0 0 0 1px rgba(148, 163, 184, 0.2);
 }
 
@@ -64,6 +65,7 @@ body.mobile-scaled-shell #game-shell {
   width: 100%;
   height: 100%;
   display: block;
+  touch-action: none;
 }
 
 .hidden { display: none !important; }
@@ -406,38 +408,60 @@ body.mobile-scaled-shell #game-shell {
   right: 24px;
   bottom: 20px;
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: flex-end;
+  pointer-events: none;
 }
-.hud-bottom.mirrored { flex-direction: row-reverse; }
+.hud-bottom.mirrored { justify-content: flex-start; }
 
+/* Floating Dynamic Follow-Drag Joystick (activates anywhere on left half / right half when mirrored) */
 .joystick-zone {
   pointer-events: auto;
-  position: relative;
-  width: 116px;
-  height: 116px;
+  position: absolute;
+  left: 88px;
+  top: 632px;
+  transform: translate(-50%, -50%);
+  width: 120px;
+  height: 120px;
   border-radius: 50%;
   background: rgba(10, 18, 38, 0.34);
-  border: 2px solid rgba(125, 211, 252, 0.35);
+  border: 2px solid rgba(125, 211, 252, 0.38);
   display: grid;
   place-items: center;
   touch-action: none;
+  opacity: 0.46;
+  transition: left 0.16s ease-out, top 0.16s ease-out, opacity 0.18s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  will-change: left, top, opacity;
+  z-index: 12;
+}
+.joystick-zone.active {
+  opacity: 1;
+  background: rgba(10, 24, 52, 0.48);
+  border-color: rgba(56, 189, 248, 0.82);
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.34), inset 0 0 18px rgba(56, 189, 248, 0.16);
+  transition: opacity 0.08s ease, border-color 0.12s ease, box-shadow 0.12s ease;
 }
 .joystick-ring {
   position: absolute;
   inset: 14px;
   border-radius: 50%;
-  border: 1px dashed rgba(125, 211, 252, 0.3);
-}
-.joystick-knob {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #bae6fd, #0284c7);
-  border: 2px solid rgba(255, 255, 255, 0.7);
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
+  border: 1px dashed rgba(125, 211, 252, 0.35);
   pointer-events: none;
 }
+.joystick-zone.active .joystick-ring {
+  border-color: rgba(125, 211, 252, 0.65);
+}
+.joystick-knob {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #bae6fd, #0284c7);
+  border: 2px solid rgba(255, 255, 255, 0.78);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.58);
+  pointer-events: none;
+  will-change: transform;
+}
+.upgrade-card, .btn-reroll { touch-action: manipulation; }
 
 .skill-cluster {
   position: relative;
@@ -2123,6 +2147,7 @@ body.mobile-scaled-shell #game-shell {
   overflow-y: auto;
   padding-right: 4px;
   flex: 1;
+  touch-action: pan-y;
 }
 .shop-grid {
   display: grid;

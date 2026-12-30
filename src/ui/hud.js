@@ -62,6 +62,7 @@ export class HudController {
       this.el.autoBtn.classList.toggle('active', !!settings.autoAttack);
       this.el.autoBtn.textContent = settings.autoAttack ? '自动普攻' : '手动普攻';
     }
+    window.dispatchEvent(new CustomEvent('hud-layout-change', { detail: { mirrored: !!settings.mirrorHud } }));
   }
 
   update(game) {

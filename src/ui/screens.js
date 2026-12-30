@@ -1,7 +1,7 @@
 import { CHARACTERS, getCharacterById, getCharacterOutfit } from '../data/characters.js?v=15';
 import { STAGES, getStageById } from '../data/stages.js?v=19';
 import { UPGRADES, RARITY_META, rollUpgradeChoices } from '../data/upgrades.js?v=10';
-import { ACHIEVEMENTS, FEEDBACK_PRESETS, GUIDE_SECTIONS, SHOP_UPGRADES } from '../data/meta.js?v=19';
+import { ACHIEVEMENTS, FEEDBACK_PRESETS, GUIDE_SECTIONS, SHOP_UPGRADES } from '../data/meta.js?v=20';
 
 export class ScreenManager {
   constructor({ save, audio, assets, game, hud, coop = null }) {
@@ -853,6 +853,7 @@ export class ScreenManager {
   showLevelUp(choices, player, customSubtitle = null) {
     this.currentLevelUpChoices = choices;
     this.currentLevelUpSub = customSubtitle;
+    this._levelUpOpenedAt = performance.now();
     document.getElementById('levelup-sub').textContent =
       customSubtitle || `LV.${player.level} 达成 — 请选择 1 张肉鸽强化卡（含角色专属卡池）`;
     const box = document.getElementById('upgrade-cards');
@@ -883,7 +884,27 @@ export class ScreenManager {
     }).join('');
 
     box.querySelectorAll('.upgrade-card').forEach((card) => {
-      card.addEventListener('click', () => this.selectLevelUpChoice(Number(card.dataset.idx)));
+      let downPid = null;
+      let downX = 0;
+      let downY = 0;
+      card.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        downPid = e.pointerId;
+        downX = e.clientX;
+        downY = e.clientY;
+      });
+      card.addEventListener('pointerup', (e) => {
+        if (downPid !== e.pointerId) return;
+        downPid = null;
+        if (performance.now() - this._levelUpOpenedAt < 180) return;
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 32) return;
+        e.preventDefault();
+        this.selectLevelUpChoice(Number(card.dataset.idx));
+      });
+      card.addEventListener('click', () => {
+        if (performance.now() - this._levelUpOpenedAt < 180) return;
+        this.selectLevelUpChoice(Number(card.dataset.idx));
+      });
     });
 
     const rerolls = player.rerolls || 0;

@@ -389,6 +389,7 @@ export class GameEngine {
     }
 
     this.state = 'playing';
+    this.input?.syncRestPosition?.();
     this.audio.unlock();
     this.audio.startBgm(stageId);
     this.startLoop();
@@ -457,11 +458,15 @@ export class GameEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.input?.clear?.();
     this.audio.stopBgm();
   }
 
   pause() {
-    if (this.state === 'playing' && this.netMode === 'solo') this.state = 'paused';
+    if (this.state === 'playing' && this.netMode === 'solo') {
+      this.state = 'paused';
+      if (this.input) this.input.touchAttackHeld = false;
+    }
   }
 
   resume(force = false) {
@@ -469,6 +474,7 @@ export class GameEngine {
       this.state = 'playing';
       this.vfx.hitstopTimer = 0;
       this.lastFrame = performance.now();
+      this.input?.onResumeGameplay?.();
       if (!this.rafId) this.startLoop();
     }
   }
@@ -1127,13 +1133,16 @@ export class GameEngine {
         this.coop.net.sendTo(this.coop.net.hostId, { t: 'pick_upg', id: upgrade.id }, { reliable: true });
       }
       this.vfx.spawnBanner(p.x, p.y - 36, `✨ ${upgrade.name}`, '#fde047');
+      this.input?.onResumeGameplay?.();
       return;
     }
     p.upgradeStacks[upgrade.id] = (p.upgradeStacks[upgrade.id] || 0) + 1;
     upgrade.apply(p, this);
+    p.invuln = Math.max(p.invuln || 0, 0.45);
     p.levelUpShield = Math.min(p.levelUpShield || 0, 0.8);
     this.vfx.spawnBanner(p.x, p.y - 36, `✨ ${upgrade.name}`, '#fde047');
     if (this.netMode === 'solo') this.resume();
+    else this.input?.onResumeGameplay?.();
   }
 
   requestCoopReroll() {
@@ -1146,6 +1155,7 @@ export class GameEngine {
 
   endRun(victory) {
     this.state = 'gameover';
+    this.input?.clear?.();
     this.audio.stopBgm();
     if (this.netMode === 'host' && this.coop) {
       this.coop.inGame = false;

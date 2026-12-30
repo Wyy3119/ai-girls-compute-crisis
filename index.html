@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>AI娘 算力危机 · AI GIRLS / COMPUTE CRISIS V1.7.0</title>
-  <link rel="stylesheet" href="./styles.css?v=19" />
+  <link rel="stylesheet" href="./styles.css?v=20" />
 </head>
 <body>
   <div id="app">
@@ -85,13 +85,14 @@
           </div>
         </div>
 
-        <!-- Bottom Controls: Virtual Joystick & Hex/Circle Skill Cluster -->
-        <div id="hud-controls" class="hud-bottom">
-          <div id="joystick-zone" class="joystick-zone">
-            <div class="joystick-ring"></div>
-            <div id="joystick-knob" class="joystick-knob"></div>
-          </div>
+        <!-- Floating Dynamic Virtual Joystick (activates anywhere on movement half & follows finger) -->
+        <div id="joystick-zone" class="joystick-zone" aria-hidden="true">
+          <div class="joystick-ring"></div>
+          <div id="joystick-knob" class="joystick-knob"></div>
+        </div>
 
+        <!-- Bottom Controls: Hex/Circle Skill Cluster -->
+        <div id="hud-controls" class="hud-bottom">
           <div class="skill-cluster">
             <button id="btn-skill-e" class="skill-btn skill-e">
               <span class="skill-key">E</span>
@@ -485,6 +486,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=19"></script>
+  <script type="module" src="./src/main.js?v=20"></script>
 </body>
 </html>
