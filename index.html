@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI娘 算力危机 · AI GIRLS / COMPUTE CRISIS V1.7.0</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 16:9 Stage Viewport -->
+    <div id="game-shell">
+      <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+      <!-- ================= LIVE COMBAT HUD ================= -->
+      <div id="hud" class="hidden">
+        <!-- Top Left: Avatar, Level, HP, Shield, EXP, Resource, Skill Showcase -->
+        <div class="hud-top-left">
+          <div class="player-card">
+            <button id="btn-hud-pause" class="hud-icon-btn" title="暂停 / 设置 (ESC)">⏸</button>
+            <div class="avatar-wrap">
+              <img id="hud-avatar" src="" alt="avatar" />
+              <span id="hud-level" class="lv-badge">LV.1</span>
+            </div>
+            <div class="player-bars">
+              <div class="bar-row hp-row">
+                <div id="hud-hp-fill" class="bar-fill hp-fill"></div>
+                <div id="hud-shield-fill" class="bar-fill shield-fill"></div>
+                <span id="hud-hp-text" class="bar-text">155 / 155</span>
+              </div>
+              <div class="bar-row exp-row">
+                <div id="hud-exp-fill" class="bar-fill exp-fill"></div>
+                <span id="hud-exp-text" class="bar-text small">EXP 0%</span>
+              </div>
+              <div class="resource-row">
+                <span id="hud-res-label" class="res-label">算力值</span>
+                <div class="res-track"><div id="hud-res-fill" class="res-fill"></div></div>
+                <span id="hud-res-val" class="res-val">0</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="hud-buffs" class="buff-strip"></div>
+
+          <div id="hud-showcase" class="skill-showcase">
+            <div class="showcase-head">
+              <span id="hud-showcase-char">01 / GPT 白龙娘</span>
+              <span id="hud-showcase-sub">星夜礼装 · 自动普攻</span>
+            </div>
+            <div class="showcase-body">
+              <div id="hud-showcase-title" class="showcase-title">龙娘军团</div>
+              <div id="hud-showcase-tag" class="showcase-tag">ACTIVE</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top Center: Boss HP Bar & Phase Warning -->
+        <div class="hud-top-center">
+          <div id="boss-hud" class="boss-hud hidden">
+            <div class="boss-header">
+              <span id="boss-name" class="boss-name">算力吞噬者 · I</span>
+              <span id="boss-pct" class="boss-pct">100%</span>
+            </div>
+            <div class="boss-bar-track">
+              <div id="boss-hp-fill" class="boss-hp-fill"></div>
+              <div class="boss-segments"><span></span><span></span><span></span><span></span></div>
+            </div>
+          </div>
+          <div id="boss-warn-banner" class="boss-warn hidden">交叉射线预警!</div>
+        </div>
+
+        <!-- Top Right: Kills, Gold, Stage, Timer, Auto/Manual Toggle, Combo -->
+        <div class="hud-top-right">
+          <div class="stats-panel">
+            <div class="stat-pill"><span>击破</span><strong id="hud-kills">0</strong></div>
+            <div class="stat-pill gold"><span>金币</span><strong id="hud-gold">0</strong></div>
+            <div class="stat-pill stage">
+              <span id="hud-stage-name">虚空核心</span>
+              <strong id="hud-timer">00:00</strong>
+            </div>
+          </div>
+          <div class="hud-quick-actions">
+            <button id="btn-toggle-auto" class="toggle-pill active">自动普攻</button>
+            <button id="btn-hud-feedback" class="toggle-pill subtle">打击反馈</button>
+          </div>
+          <div id="hud-combo" class="combo-box hidden">
+            <span id="hud-combo-num" class="combo-num">0x</span>
+            <span class="combo-label">COMBO</span>
+          </div>
+        </div>
+
+        <!-- Bottom Controls: Virtual Joystick & Hex/Circle Skill Cluster -->
+        <div id="hud-controls" class="hud-bottom">
+          <div id="joystick-zone" class="joystick-zone">
+            <div class="joystick-ring"></div>
+            <div id="joystick-knob" class="joystick-knob"></div>
+          </div>
+
+          <div class="skill-cluster">
+            <button id="btn-skill-e" class="skill-btn skill-e">
+              <span class="skill-key">E</span>
+              <span id="lbl-skill-e" class="skill-name">风暴</span>
+              <span id="cd-skill-e" class="skill-cd hidden"></span>
+            </button>
+            <button id="btn-skill-r" class="skill-btn skill-r">
+              <span class="skill-key">R</span>
+              <span id="lbl-skill-r" class="skill-name">重置</span>
+              <span id="cd-skill-r" class="skill-cd hidden"></span>
+            </button>
+            <button id="btn-skill-q" class="skill-btn skill-q">
+              <span class="skill-key">Q</span>
+              <span id="lbl-skill-q" class="skill-name">光束</span>
+              <span id="cd-skill-q" class="skill-cd hidden"></span>
+            </button>
+            <button id="btn-skill-dash" class="skill-btn skill-dash">
+              <span class="skill-key">SPC</span>
+              <span class="skill-name">闪避</span>
+              <span id="cd-skill-dash" class="skill-cd hidden"></span>
+            </button>
+            <button id="btn-skill-atk" class="skill-btn skill-atk">
+              <span class="skill-icon">⚔</span>
+              <span class="skill-name">普攻</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= TITLE SCREEN ================= -->
+      <div id="screen-title" class="screen overlay-screen">
+        <div class="title-bg">
+          <img src="./assets/title-key-art.png?v=2" alt="AI Girls Key Art" />
+          <div class="title-scrim"></div>
+        </div>
+        <div class="title-content">
+          <div class="title-top-bar">
+            <span class="version-pill">V1.7.0 · COMPUTE CRISIS</span>
+            <div class="crystal-pill">
+              <span class="crystal-dot">◆</span>
+              <span>算力结晶</span>
+              <strong id="title-crystals">80</strong>
+            </div>
+          </div>
+
+          <div class="title-hero">
+            <div class="title-en">AI GIRLS / COMPUTE CRISIS</div>
+            <h1 class="title-cn">AI娘 算力危机</h1>
+            <p class="title-sub">五位 AI 战姬 · 五大算力禁区 · 极速弹幕动作肉鸽</p>
+          </div>
+
+          <div class="title-menu">
+            <button id="btn-start-select" class="btn-primary-hero">
+              <span>▶ 开始游戏</span>
+              <small>选择角色与算力战区</small>
+            </button>
+            <div class="title-grid-buttons">
+              <button class="btn-menu" data-open="shop"><span>💎</span>结晶商店</button>
+              <button class="btn-menu" data-open="compendium"><span>📖</span>技能图鉴</button>
+              <button class="btn-menu" data-open="achievements"><span>🏆</span>成就</button>
+              <button class="btn-menu" data-open="records"><span>📊</span>战绩</button>
+              <button class="btn-menu" data-open="settings"><span>⚙️</span>设置与打击反馈</button>
+              <button class="btn-menu" data-open="guide"><span>📘</span>指南与出处</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= CHARACTER & STAGE SELECT ================= -->
+      <div id="screen-select" class="screen modal-screen hidden">
+        <div class="panel-shell wide">
+          <div class="panel-header">
+            <div>
+              <h2>出击编队 · 选择 AI 娘与战区</h2>
+              <p>所有角色均拥有独立机制、被动资源与全屏终极演出大招</p>
+            </div>
+            <div class="header-right">
+              <div class="crystal-pill"><span class="crystal-dot">◆</span><strong id="select-crystals">80</strong></div>
+              <button class="btn-close" data-back="title">返回主界面</button>
+            </div>
+          </div>
+
+          <div class="select-layout">
+            <div class="select-left">
+              <div class="section-label">01 选择出战 AI 娘</div>
+              <div id="char-roster" class="char-roster"></div>
+
+              <div class="section-label" style="margin-top: 14px;">02 选择算力战区（5 张主题竞技场）</div>
+              <div id="stage-roster" class="stage-roster"></div>
+            </div>
+
+            <div class="select-right">
+              <div id="char-detail-card" class="char-detail-card"></div>
+              <div class="select-footer-bar">
+                <label class="inline-check">
+                  <input type="checkbox" id="chk-select-auto" />
+                  <span>开局开启自动普攻</span>
+                </label>
+                <button id="btn-launch-run" class="btn-launch">▶ 立即出击</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= LEVEL UP 3-CARD MODAL ================= -->
+      <div id="modal-levelup" class="screen modal-screen hidden">
+        <div class="levelup-shell">
+          <div class="levelup-header">
+            <span class="levelup-badge">LEVEL UP!</span>
+            <h2>算力升级 · 选择一项肉鸽强化</h2>
+            <p id="levelup-sub">LV.2 达成 — 构筑你的专属流派</p>
+          </div>
+          <div id="upgrade-cards" class="upgrade-cards"></div>
+        </div>
+      </div>
+
+      <!-- ================= PAUSE MODAL ================= -->
+      <div id="modal-pause" class="screen modal-screen hidden">
+        <div class="panel-shell compact">
+          <div class="panel-header">
+            <h2>战斗暂停</h2>
+            <button id="btn-pause-resume-x" class="btn-close">继续</button>
+          </div>
+          <div class="pause-actions">
+            <button id="btn-pause-resume" class="btn-primary-hero small">▶ 继续战斗</button>
+            <button id="btn-pause-settings" class="btn-menu full">⚙️ 打击反馈与按键布局设置</button>
+            <button id="btn-pause-restart" class="btn-menu full">🔄 重新开始本局</button>
+            <button id="btn-pause-quit" class="btn-menu full danger">🏠 返回主界面（结算当前收益）</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= SETTLEMENT / GAME OVER MODAL ================= -->
+      <div id="modal-gameover" class="screen modal-screen hidden">
+        <div class="panel-shell medium">
+          <div class="gameover-head">
+            <span id="go-badge" class="go-badge">算力归零</span>
+            <h2 id="go-title">战斗结算</h2>
+            <p id="go-subtitle">虚空核心 · GPT 白龙娘</p>
+          </div>
+          <div id="go-stats" class="go-stats-grid"></div>
+          <div id="go-achievements" class="go-ach-list"></div>
+          <div class="gameover-actions">
+            <button id="btn-go-endless" class="btn-menu hidden">🔥 进入无尽模式继续战斗</button>
+            <button id="btn-go-retry" class="btn-primary-hero small">🔄 再来一局</button>
+            <button id="btn-go-shop" class="btn-menu">💎 前往结晶商店</button>
+            <button id="btn-go-title" class="btn-menu">🏠 返回主界面</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= SETTINGS & HIT FEEDBACK PREVIEW ================= -->
+      <div id="modal-settings" class="screen modal-screen hidden">
+        <div class="panel-shell wide">
+          <div class="panel-header">
+            <div>
+              <h2>设置 · 打击反馈调校台</h2>
+              <p>实时调整震屏、命中停顿、暴击特效与双端 HUD 布局，并在右侧预览木桩试打手感</p>
+            </div>
+            <button id="btn-settings-close" class="btn-close">完成</button>
+          </div>
+
+          <div class="settings-grid">
+            <div class="settings-col">
+              <div class="section-label">打击反馈预设</div>
+              <div id="fb-presets" class="preset-row"></div>
+
+              <div class="slider-group">
+                <div class="slider-head"><span>震屏强度</span><strong id="val-shake">70%</strong></div>
+                <input id="rng-shake" type="range" min="0" max="120" value="70" />
+              </div>
+              <div class="slider-group">
+                <div class="slider-head"><span>伤害字号</span><strong id="val-font">110%</strong></div>
+                <input id="rng-font" type="range" min="75" max="150" value="110" />
+              </div>
+              <div class="slider-group">
+                <div class="slider-head"><span>手机振动</span><strong id="val-vib">45%</strong></div>
+                <input id="rng-vib" type="range" min="0" max="100" value="45" />
+              </div>
+
+              <div class="toggle-grid">
+                <label class="switch-card"><input id="chk-fb-shake" type="checkbox" /><span>屏幕震动</span></label>
+                <label class="switch-card"><input id="chk-fb-nums" type="checkbox" /><span>伤害数字</span></label>
+                <label class="switch-card"><input id="chk-fb-hitstop" type="checkbox" /><span>命中停顿</span></label>
+                <label class="switch-card"><input id="chk-fb-flash" type="checkbox" /><span>命中闪光</span></label>
+                <label class="switch-card"><input id="chk-fb-crit" type="checkbox" /><span>暴击特效</span></label>
+                <label class="switch-card"><input id="chk-mirror-hud" type="checkbox" /><span>镜像键位（右摇杆）</span></label>
+              </div>
+
+              <div class="section-label" style="margin-top: 12px;">音量控制</div>
+              <div class="audio-sliders">
+                <div class="slider-group">
+                  <div class="slider-head"><span>音乐 BGM</span><strong id="val-bgm">42%</strong></div>
+                  <input id="rng-bgm" type="range" min="0" max="100" value="42" />
+                </div>
+                <div class="slider-group">
+                  <div class="slider-head"><span>战斗音效 SFX</span><strong id="val-sfx">72%</strong></div>
+                  <input id="rng-sfx" type="range" min="0" max="100" value="72" />
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-preview-col">
+              <div class="section-label">试打预览 · LIVE HIT FEEDBACK ARENA</div>
+              <div class="preview-canvas-wrap">
+                <canvas id="preview-canvas" width="480" height="290"></canvas>
+              </div>
+              <div class="preview-actions">
+                <button id="btn-test-hit" class="btn-primary-hero small">💥 试打一下（重击暴击）</button>
+                <button id="btn-test-combo" class="btn-menu">⚡ 五连斩测试</button>
+              </div>
+              <p class="preview-hint">手机振动效果取决于设备与浏览器权限；震屏、命中停顿、闪光和字号可在此即时预览。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= META PANELS (SHOP / COMPENDIUM / ACH / RECORDS / GUIDE) ================= -->
+      <div id="modal-meta" class="screen modal-screen hidden">
+        <div class="panel-shell wide">
+          <div class="panel-header">
+            <div>
+              <h2 id="meta-title">结晶商店</h2>
+              <p id="meta-desc">消耗战斗获得的紫色结晶永久强化全角色底层算力</p>
+            </div>
+            <div class="header-right">
+              <div class="crystal-pill"><span class="crystal-dot">◆</span><strong id="meta-crystals">80</strong></div>
+              <button id="btn-meta-close" class="btn-close">关闭</button>
+            </div>
+          </div>
+          <div id="meta-body" class="meta-body"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
