@@ -100,7 +100,8 @@ export function createBoss(stage, tier = 1, x, y, modeCfg = { bossHp: 1, dmg: 1,
 }
 
 export function updateEnemyAI(game, e, dt) {
-  const p = game.player;
+  const p = (game.findNearestAlivePlayer && game.findNearestAlivePlayer(e.x, e.y)) || game.player;
+  if (!p) return;
   if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
   if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
   if (e.bloodMarkTimer > 0) e.bloodMarkTimer = Math.max(0, e.bloodMarkTimer - dt);
@@ -281,17 +282,19 @@ function updateBossAI(game, b, dt, dist, ang, speedMult) {
       }
       if (atk.fired) {
         atk.baseAngle += (b.enraged ? 0.55 : 0.32) * dt;
-        // Check laser hit vs player
+        // Check laser hit vs all alive players
         const arms = b.enraged ? 4 : 2;
+        const targets = game.getAlivePlayers ? game.getAlivePlayers() : [game.player];
         for (let i = 0; i < arms; i++) {
           const a = atk.baseAngle + (i * Math.PI) / arms;
           const x1 = b.x - Math.cos(a) * 900;
           const y1 = b.y - Math.sin(a) * 900;
           const x2 = b.x + Math.cos(a) * 900;
           const y2 = b.y + Math.sin(a) * 900;
-          const d = distPointToSeg(game.player.x, game.player.y, x1, y1, x2, y2);
-          if (d <= 24) {
-            game.damagePlayer(b.dmg * 1.15, b.x, b.y);
+          for (const tp of targets) {
+            if (distPointToSeg(tp.x, tp.y, x1, y1, x2, y2) <= 24) {
+              game.damagePlayer(b.dmg * 1.15, b.x, b.y, tp);
+            }
           }
         }
       }
@@ -356,8 +359,8 @@ function updateBossAI(game, b, dt, dist, ang, speedMult) {
       game.bossWarnTimer = 1.6;
       b.activeAttack = { kind: 'cross_laser', t: 0, baseAngle: ang, fired: false };
       if (b.enraged) {
-        // Combo: drop a slow zone right near player during enraged cross-laser!
-        game.vfx.zones.push({ kind: 'slow_enemy', x: game.player.x, y: game.player.y, radius: 78, life: 5.5, maxLife: 5.5 });
+        const tp = (game.findNearestAlivePlayer && game.findNearestAlivePlayer(b.x, b.y)) || game.player;
+        game.vfx.zones.push({ kind: 'slow_enemy', x: tp.x, y: tp.y, radius: 78, life: 5.5, maxLife: 5.5 });
       }
     } else if (pattern === 'bullet_ring') {
       const count = b.enraged ? 24 : 16;

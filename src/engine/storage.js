@@ -13,6 +13,7 @@ const DEFAULT_SAVE = {
   selectedStage: 'void',
   selectedDifficulty: 'normal',
   selectedOutfits: {},
+  nickname: '',
   settings: {
     autoAttack: true,
     mirrorHud: false,

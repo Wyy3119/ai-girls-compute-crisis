@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>AI娘 算力危机 · AI GIRLS / COMPUTE CRISIS V1.7.0</title>
-  <link rel="stylesheet" href="./styles.css?v=16" />
+  <link rel="stylesheet" href="./styles.css?v=17" />
 </head>
 <body>
   <div id="app">
@@ -54,8 +54,9 @@
           </div>
         </div>
 
-        <!-- Top Center: Boss HP Bar & Phase Warning -->
+        <!-- Top Center: Co-op Squad Strip, Boss HP Bar & Phase Warning -->
         <div class="hud-top-center">
+          <div id="hud-coop-strip" class="hud-coop-strip hidden"></div>
           <div id="boss-hud" class="boss-hud hidden">
             <div class="boss-header">
               <span id="boss-name" class="boss-name">算力吞噬者 · I</span>
@@ -146,6 +147,7 @@
                 <strong id="title-crystals">80</strong>
               </div>
               <div class="title-nav-dock">
+                <button class="nav-chip coop-nav-chip" id="btn-nav-coop"><span>🤝</span>联机</button>
                 <button class="nav-chip" data-open="shop"><span>💎</span>商店<i id="badge-shop-dot" class="nav-badge hidden"></i></button>
                 <button class="nav-chip" data-open="compendium"><span>📖</span>图鉴</button>
                 <button class="nav-chip" data-open="achievements"><span>🏆</span>成就</button>
@@ -169,14 +171,20 @@
             </div>
 
             <div class="title-cta-dock">
-              <button id="btn-quick-deploy" class="btn-quick-deploy" title="使用上次编队直接进入战斗">
-                <img id="quick-deploy-avatar" src="./assets/portraits/gpt.png?v=10" alt="quick deploy" />
-                <div class="qd-info">
-                  <span class="qd-kicker">⚡ 快速出击 · 一键开战</span>
-                  <strong id="quick-deploy-label">GPT 白龙娘 · 虚空核心</strong>
-                </div>
-                <span class="qd-arrow">›</span>
-              </button>
+              <div class="title-cta-row">
+                <button id="btn-quick-deploy" class="btn-quick-deploy" title="使用上次编队直接进入战斗">
+                  <img id="quick-deploy-avatar" src="./assets/portraits/gpt.png?v=10" alt="quick deploy" />
+                  <div class="qd-info">
+                    <span class="qd-kicker">⚡ 快速出击</span>
+                    <strong id="quick-deploy-label">GPT 白龙娘 · 虚空核心</strong>
+                  </div>
+                  <span class="qd-arrow">›</span>
+                </button>
+                <button id="btn-open-coop" class="btn-coop-cta" title="2-4 人异地免费直连合作刷怪">
+                  <span>🤝 好友联机</span>
+                  <small>2-4人异地合作</small>
+                </button>
+              </div>
 
               <button id="btn-start-select" class="btn-primary-hero">
                 <div class="cta-shine"></div>
@@ -398,6 +406,87 @@
         </div>
       </div>
 
+      <!-- ================= CO-OP MULTIPLAYER LOBBY MODAL ================= -->
+      <div id="modal-coop" class="screen modal-screen hidden">
+        <div class="panel-shell wide coop-shell">
+          <div class="panel-header">
+            <div>
+              <h2>🤝 好友联机 · 2~4 人异地合作模式</h2>
+              <p>国内免代理直连（EMQX 免费加密中继 + 腾讯 STUN P2P 自动加速），支持异地同屏合作、倒地救援与独立升级</p>
+            </div>
+            <div class="header-right">
+              <span id="coop-status-pill" class="coop-status-pill">未连接</span>
+              <button id="btn-coop-close" class="btn-close">关闭</button>
+            </div>
+          </div>
+
+          <!-- Entry View: Create or Join -->
+          <div id="coop-entry-view" class="coop-entry-view">
+            <div class="coop-nick-row">
+              <label for="inp-coop-nick">你的联机昵称</label>
+              <input id="inp-coop-nick" type="text" maxlength="12" placeholder="输入昵称（例如：白龙厨）" />
+              <span class="coop-tip-inline">支持手机与电脑跨端同房开黑</span>
+            </div>
+            <div class="coop-entry-grid">
+              <div class="coop-action-card host-card">
+                <div class="cac-icon">🚀</div>
+                <h3>创建联机房间</h3>
+                <p>由你当房主选择战区与难度，生成 6 位房间码与一键邀请链接发给微信/QQ 好友直接进房。</p>
+                <button id="btn-coop-create" class="btn-primary-hero small" style="width:100%;justify-content:center;">创建房间并邀请好友</button>
+              </div>
+              <div class="coop-action-card join-card">
+                <div class="cac-icon">🔗</div>
+                <h3>加入好友房间</h3>
+                <p>输入好友发给你的 6 位房间码（或直接点好友分享的邀请链接自动填入）立即加入队伍！</p>
+                <div class="coop-join-row">
+                  <input id="inp-coop-code" type="text" maxlength="8" placeholder="输入6位房间码" />
+                  <button id="btn-coop-join" class="btn-launch" style="flex:0 0 auto;padding:8px 18px;font-size:13px;">加入房间</button>
+                </div>
+              </div>
+            </div>
+            <div id="coop-entry-error" class="coop-error hidden"></div>
+          </div>
+
+          <!-- Waiting Room View -->
+          <div id="coop-room-view" class="coop-room-view hidden">
+            <div class="coop-room-banner">
+              <div class="coop-code-wrap">
+                <span>房间码</span>
+                <strong id="coop-room-code">------</strong>
+                <button id="btn-coop-copy" class="btn-coop-copy">📋 复制邀请链接</button>
+                <span id="coop-copy-toast" class="coop-copy-toast hidden">已复制！直接发给好友即可进房</span>
+              </div>
+              <div class="coop-room-actions">
+                <button id="btn-coop-leave" class="btn-close">退出房间</button>
+              </div>
+            </div>
+
+            <div id="coop-squad-grid" class="coop-squad-grid"></div>
+
+            <div class="coop-controls-grid">
+              <div class="coop-pick-box">
+                <div class="section-label" style="margin-bottom:5px;">选择你的出战 AI 娘与换装</div>
+                <div id="coop-char-pills" class="coop-pill-row"></div>
+                <div id="coop-outfit-pills" class="coop-pill-row" style="margin-top:6px;"></div>
+              </div>
+              <div class="coop-pick-box">
+                <div class="section-label" style="margin-bottom:5px;">战区与难度 <small id="coop-host-only-hint" style="color:#94a3b8;font-weight:600;"></small></div>
+                <div id="coop-stage-pills" class="coop-pill-row"></div>
+                <div id="coop-diff-pills" class="coop-pill-row" style="margin-top:6px;"></div>
+              </div>
+            </div>
+
+            <div class="coop-footer">
+              <span class="coop-tip-inline">💡 队友倒地靠近 2 秒可救起 · 经验金币全队共享 · 升级时自带 5 秒无敌护盾不卡队友</span>
+              <div class="coop-footer-btns">
+                <button id="btn-coop-ready" class="btn-menu hidden">✅ 准备就绪</button>
+                <button id="btn-coop-start" class="btn-launch hidden" style="flex:0 0 auto;padding:9px 26px;">▶ 全员出击 START</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- ================= META PANELS (SHOP / COMPENDIUM / ACH / RECORDS / GUIDE) ================= -->
       <div id="modal-meta" class="screen modal-screen hidden">
         <div class="panel-shell wide">
@@ -417,6 +506,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=15"></script>
+  <script type="module" src="./src/main.js?v=18"></script>
 </body>
 </html>

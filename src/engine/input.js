@@ -56,8 +56,14 @@ export class InputController {
 
   handleMouseMove(e) {
     const rect = this.canvas.getBoundingClientRect();
-    this.mouse.x = ((e.clientX - rect.left) / rect.width) * this.canvas.width;
-    this.mouse.y = ((e.clientY - rect.top) / rect.height) * this.canvas.height;
+    if (document.body.classList.contains('mobile-force-landscape')) {
+      // Canvas is CSS-rotated 90deg clockwise: physical +Y -> canvas +X, physical -X -> canvas +Y
+      this.mouse.x = ((e.clientY - rect.top) / rect.height) * this.canvas.width;
+      this.mouse.y = (1 - (e.clientX - rect.left) / rect.width) * this.canvas.height;
+    } else {
+      this.mouse.x = ((e.clientX - rect.left) / rect.width) * this.canvas.width;
+      this.mouse.y = ((e.clientY - rect.top) / rect.height) * this.canvas.height;
+    }
     this.mouse.active = true;
   }
 
@@ -77,8 +83,16 @@ export class InputController {
         const rect = zone.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
-        let dx = clientX - cx;
-        let dy = clientY - cy;
+        const uiScale = window.__gameUiScale || 1;
+        let dx, dy;
+        if (document.body.classList.contains('mobile-force-landscape')) {
+          // Physical touch deltas mapped accurately into 90deg-rotated landscape coordinates!
+          dx = (clientY - cy) / uiScale;
+          dy = -(clientX - cx) / uiScale;
+        } else {
+          dx = (clientX - cx) / uiScale;
+          dy = (clientY - cy) / uiScale;
+        }
         const dist = Math.hypot(dx, dy);
         if (dist > maxR) {
           dx = (dx / dist) * maxR;

@@ -5,12 +5,13 @@ import { ACHIEVEMENTS, FEEDBACK_PRESETS, GUIDE_SECTIONS, SHOP_UPGRADES } from '.
 import { VFXSystem } from '../engine/vfx.js?v=13';
 
 export class ScreenManager {
-  constructor({ save, audio, assets, game, hud }) {
+  constructor({ save, audio, assets, game, hud, coop = null }) {
     this.save = save;
     this.audio = audio;
     this.assets = assets;
     this.game = game;
     this.hud = hud;
+    this.coop = coop;
 
     this.returnToPause = false;
     this.returnToSelect = false;
@@ -40,8 +41,60 @@ export class ScreenManager {
     this.lobbyBurstTimer = 0;
     this.lobbyBurstParticles = [];
 
+    this.setupMobileLandscape();
     this.bindEvents();
     this.refreshCrystals();
+  }
+
+  setupMobileLandscape() {
+    const shell = document.getElementById('game-shell');
+    if (!shell) return;
+    const isTouchPhone = () =>
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+      /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|MicroMessenger/i.test(navigator.userAgent);
+
+    const applyLayout = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const portrait = vh > vw;
+      const smallOrTouch = isTouchPhone() || vw < 1180 || vh < 660;
+
+      if (portrait && (isTouchPhone() || vw <= 920)) {
+        // Automatic Smart-Landscape 90deg Rotation + exact 1280x720 proportional scale!
+        const scale = Math.min(vh / 1280, vw / 720);
+        window.__gameUiScale = scale;
+        document.body.classList.add('mobile-scaled-shell', 'mobile-force-landscape');
+        shell.style.transform = `rotate(90deg) scale(${scale})`;
+      } else if (smallOrTouch) {
+        // Native Landscape Phone / Tablet / Compact Window: scale exact 1280x720 cleanly!
+        const scale = Math.min(vw / 1280, vh / 720);
+        window.__gameUiScale = scale;
+        document.body.classList.add('mobile-scaled-shell');
+        document.body.classList.remove('mobile-force-landscape');
+        shell.style.transform = `scale(${scale})`;
+      } else {
+        window.__gameUiScale = 1;
+        document.body.classList.remove('mobile-scaled-shell', 'mobile-force-landscape');
+        shell.style.transform = '';
+      }
+    };
+
+    applyLayout();
+    window.addEventListener('resize', applyLayout);
+    window.addEventListener('orientationchange', () => setTimeout(applyLayout, 120));
+
+    // Also attempt native Fullscreen + Landscape Orientation Lock on first mobile tap (Android Chrome/Edge)
+    this.tryLockNativeLandscape = () => {
+      if (!isTouchPhone()) return;
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+      } catch {}
+    };
   }
 
   refreshCrystals() {
@@ -61,7 +114,7 @@ export class ScreenManager {
   }
 
   hideAllOverlays() {
-    ['screen-title', 'screen-select', 'modal-levelup', 'modal-pause', 'modal-gameover', 'modal-settings', 'modal-meta'].forEach((id) => {
+    ['screen-title', 'screen-select', 'modal-levelup', 'modal-pause', 'modal-gameover', 'modal-settings', 'modal-meta', 'modal-coop'].forEach((id) => {
       document.getElementById(id)?.classList.add('hidden');
     });
     this.stopPreviewLoop();
@@ -576,6 +629,7 @@ export class ScreenManager {
   }
 
   launchSelectedRun() {
+    this.tryLockNativeLandscape?.();
     this.audio.unlock();
     this.audio.playSkill('e');
     this.hideAllOverlays();
@@ -589,6 +643,173 @@ export class ScreenManager {
       this.save.data.selectedDifficulty || 'normal',
       outfitId
     );
+  }
+
+  openCoop(prefillCode = '') {
+    this.audio.playUiClick();
+    const nickEl = document.getElementById('inp-coop-nick');
+    if (nickEl && this.coop) nickEl.value = this.save.data.nickname || this.coop.nickname;
+    const codeEl = document.getElementById('inp-coop-code');
+    if (codeEl && prefillCode) codeEl.value = prefillCode.toUpperCase();
+    this.showCoopError('');
+    this.renderCoopRoom(this.coop ? this.coop.getRoomSnapshot() : { inRoom: false });
+    document.getElementById('modal-coop').classList.remove('hidden');
+  }
+
+  setCoopStatus(text, online = false) {
+    const pill = document.getElementById('coop-status-pill');
+    if (!pill) return;
+    pill.textContent = text;
+    pill.classList.toggle('online', !!online);
+  }
+
+  showCoopError(msg) {
+    const el = document.getElementById('coop-entry-error');
+    if (!el) return;
+    if (!msg) { el.classList.add('hidden'); el.textContent = ''; }
+    else { el.textContent = msg; el.classList.remove('hidden'); }
+  }
+
+  renderCoopRoom(snap) {
+    const entryView = document.getElementById('coop-entry-view');
+    const roomView = document.getElementById('coop-room-view');
+    if (!entryView || !roomView) return;
+
+    if (!snap || !snap.inRoom) {
+      entryView.classList.remove('hidden');
+      roomView.classList.add('hidden');
+      this.setCoopStatus('未连接', false);
+      return;
+    }
+
+    entryView.classList.add('hidden');
+    roomView.classList.remove('hidden');
+    const modeLabel = snap.transportMode === 'p2p' ? '🟢 P2P 极速直连' : '🟡 国内中继已就绪';
+    const pingLabel = snap.pingMs > 0 ? ` · ${snap.pingMs}ms` : '';
+    this.setCoopStatus(`${modeLabel}${pingLabel}`, true);
+
+    const codeEl = document.getElementById('coop-room-code');
+    if (codeEl) codeEl.textContent = snap.roomCode;
+
+    // 4-Slot Squad Grid
+    const squadGrid = document.getElementById('coop-squad-grid');
+    if (squadGrid) {
+      const slots = [];
+      for (let i = 0; i < 4; i++) {
+        const m = snap.members[i];
+        if (m) {
+          const ch = getCharacterById(m.charId);
+          const skin = getCharacterOutfit(ch, m.outfitId);
+          const isMe = m.peerId === this.coop.myPeerId;
+          slots.push(`
+            <div class="coop-slot filled ${m.ready || m.isHost ? 'ready' : ''}">
+              <img src="${skin.portrait}" alt="${m.name}" style="border-color:${skin.primaryColor};" />
+              <div class="coop-slot-name">${m.name}${isMe ? ' (你)' : ''}</div>
+              <div class="coop-slot-sub">${ch.name} · ${skin.name}</div>
+              <span class="coop-slot-badge ${m.isHost ? 'host' : m.ready ? 'ready' : ''}">
+                ${m.isHost ? '👑 房主' : m.ready ? '✅ 已准备' : '等待准备...'}
+              </span>
+            </div>
+          `);
+        } else {
+          slots.push(`<div class="coop-slot empty"><span style="font-size:22px;">➕</span><small style="color:#94a3b8;">等待好友加入<br/>(发送邀请链接)</small></div>`);
+        }
+      }
+      squadGrid.innerHTML = slots.join('');
+    }
+
+    // Inline Character & Outfit Picker for local player
+    const myCharId = this.save.data.selectedChar || 'gpt';
+    const myCh = getCharacterById(myCharId);
+    const myOutfitId = this.save.data.selectedOutfits?.[myCharId] || 'default';
+
+    const charPills = document.getElementById('coop-char-pills');
+    if (charPills) {
+      charPills.innerHTML = CHARACTERS.map((c) => `
+        <button class="coop-mini-pill ${c.id === myCharId ? 'active' : ''}" data-cchar="${c.id}">${c.index} ${c.name.replace(/^[^ ]+ /, '')}</button>
+      `).join('');
+      charPills.querySelectorAll('[data-cchar]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.audio.playUiClick();
+          const cid = b.dataset.cchar;
+          const oid = this.save.data.selectedOutfits?.[cid] || 'default';
+          this.coop.updateMySelection({ charId: cid, outfitId: oid });
+        });
+      });
+    }
+
+    const outfitPills = document.getElementById('coop-outfit-pills');
+    if (outfitPills) {
+      outfitPills.innerHTML = (myCh.outfits || []).map((o) => `
+        <button class="coop-mini-pill ${o.id === myOutfitId ? 'active' : ''}" data-coutfit="${o.id}">👗 ${o.name}</button>
+      `).join('');
+      outfitPills.querySelectorAll('[data-coutfit]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.audio.playPickup(true);
+          this.coop.updateMySelection({ outfitId: b.dataset.coutfit });
+        });
+      });
+    }
+
+    // Stage & Difficulty (editable by Host, visible to Guests)
+    const hostHint = document.getElementById('coop-host-only-hint');
+    if (hostHint) hostHint.textContent = snap.isHost ? '（房主可切换）' : '（由房主决定）';
+
+    const stagePills = document.getElementById('coop-stage-pills');
+    if (stagePills) {
+      stagePills.innerHTML = STAGES.map((s) => `
+        <button class="coop-mini-pill ${s.id === snap.stageId ? 'active' : ''}" data-cstage="${s.id}" ${snap.isHost ? '' : 'disabled'}>${s.name}</button>
+      `).join('');
+      if (snap.isHost) {
+        stagePills.querySelectorAll('[data-cstage]').forEach((b) => {
+          b.addEventListener('click', () => {
+            this.audio.playUiClick();
+            this.coop.setRoomConfig({ stageId: b.dataset.cstage });
+          });
+        });
+      }
+    }
+
+    const diffPills = document.getElementById('coop-diff-pills');
+    if (diffPills) {
+      const diffs = [
+        { id: 'normal', label: '⚔️ 标准' },
+        { id: 'hard', label: '🔥 困难 1.35x' },
+        { id: 'inferno', label: '💀 炼狱 1.8x' },
+      ];
+      diffPills.innerHTML = diffs.map((d) => `
+        <button class="coop-mini-pill ${d.id === snap.difficultyId ? 'active' : ''}" data-cdiff="${d.id}" ${snap.isHost ? '' : 'disabled'}>${d.label}</button>
+      `).join('');
+      if (snap.isHost) {
+        diffPills.querySelectorAll('[data-cdiff]').forEach((b) => {
+          b.addEventListener('click', () => {
+            this.audio.playUiClick();
+            this.coop.setRoomConfig({ difficultyId: b.dataset.cdiff });
+          });
+        });
+      }
+    }
+
+    // Footer buttons (Host starts, Guest toggles Ready)
+    const btnReady = document.getElementById('btn-coop-ready');
+    const btnStart = document.getElementById('btn-coop-start');
+    if (btnStart) btnStart.classList.toggle('hidden', !snap.isHost);
+    if (btnReady) {
+      btnReady.classList.toggle('hidden', snap.isHost);
+      const me = snap.members.find((m) => m.peerId === this.coop.myPeerId);
+      btnReady.textContent = me?.ready ? '↩ 取消准备' : '✅ 准备就绪';
+    }
+  }
+
+  launchCoopMatch(payload, isHost) {
+    this.tryLockNativeLandscape?.();
+    this.audio.unlock();
+    this.audio.playSkill('r');
+    this.hideAllOverlays();
+    this.hud.show(true);
+    this.hud.syncLayout(this.save.data.settings);
+    if (isHost) this.game.startCoopHost(payload);
+    else this.game.startCoopClient(payload);
   }
 
   renderBuildStrip(containerId, player) {
@@ -610,7 +831,7 @@ export class ScreenManager {
   }
 
   selectLevelUpChoice(idx) {
-    if (!this.game || this.game.state !== 'levelup') return;
+    if (!this.game || (this.game.state !== 'levelup' && !this.game._isChoosingUpgrade)) return;
     const item = this.currentLevelUpChoices[idx];
     if (!item) return;
     this.audio.playUiClick();
@@ -620,14 +841,17 @@ export class ScreenManager {
   }
 
   rerollLevelUpChoices() {
-    if (!this.game || this.game.state !== 'levelup') return;
+    if (!this.game || (this.game.state !== 'levelup' && !this.game._isChoosingUpgrade)) return;
     const p = this.game.player;
     if (!p || (p.rerolls || 0) <= 0) return;
-    p.rerolls -= 1;
     this.audio.playSkill('q');
+    if (this.game.netMode === 'client') {
+      this.game.requestCoopReroll();
+      return;
+    }
+    p.rerolls -= 1;
     const prevIds = new Set(this.currentLevelUpChoices.map((c) => c.id));
     let fresh = rollUpgradeChoices(p, 3);
-    // Try up to 4 times to get a genuinely fresh hand if pool has enough cards!
     for (let attempt = 0; attempt < 4; attempt++) {
       if (fresh.some((u) => !prevIds.has(u.id))) break;
       fresh = rollUpgradeChoices(p, 3);
@@ -1008,6 +1232,74 @@ export class ScreenManager {
       this.launchSelectedRun();
     });
 
+    // Co-op Lobby bindings
+    const openCoopFn = () => this.openCoop();
+    document.getElementById('btn-open-coop')?.addEventListener('click', openCoopFn);
+    document.getElementById('btn-nav-coop')?.addEventListener('click', openCoopFn);
+    document.getElementById('btn-coop-close')?.addEventListener('click', () => {
+      this.audio.playUiClick();
+      if (this.coop?.inRoom && !this.coop.inGame) this.coop.leave();
+      document.getElementById('modal-coop').classList.add('hidden');
+    });
+    document.getElementById('btn-coop-create')?.addEventListener('click', async () => {
+      if (!this.coop) return;
+      this.audio.playUiClick();
+      this.showCoopError('');
+      const nick = document.getElementById('inp-coop-nick')?.value;
+      this.coop.setNickname(nick);
+      try {
+        await this.coop.createRoom();
+      } catch (err) {
+        this.showCoopError(err?.message || '创建房间失败，请重试');
+      }
+    });
+    document.getElementById('btn-coop-join')?.addEventListener('click', async () => {
+      if (!this.coop) return;
+      this.audio.playUiClick();
+      this.showCoopError('');
+      const nick = document.getElementById('inp-coop-nick')?.value;
+      const code = document.getElementById('inp-coop-code')?.value;
+      this.coop.setNickname(nick);
+      try {
+        await this.coop.joinRoom(code);
+      } catch (err) {
+        this.showCoopError(err?.message || '加入房间失败，请核对房间码');
+      }
+    });
+    document.getElementById('btn-coop-copy')?.addEventListener('click', async () => {
+      if (!this.coop) return;
+      this.audio.playPickup(true);
+      const url = this.coop.getInviteUrl();
+      try {
+        await navigator.clipboard.writeText(url);
+      } catch {
+        const tmp = document.createElement('input');
+        tmp.value = url;
+        document.body.appendChild(tmp);
+        tmp.select();
+        try { document.execCommand('copy'); } catch {}
+        tmp.remove();
+      }
+      const toast = document.getElementById('coop-copy-toast');
+      if (toast) {
+        toast.classList.remove('hidden');
+        setTimeout(() => toast.classList.add('hidden'), 2600);
+      }
+    });
+    document.getElementById('btn-coop-leave')?.addEventListener('click', () => {
+      this.audio.playUiClick();
+      this.coop?.leave();
+    });
+    document.getElementById('btn-coop-ready')?.addEventListener('click', () => {
+      if (!this.coop) return;
+      this.audio.playPickup(true);
+      const me = this.coop.members.find((m) => m.peerId === this.coop.myPeerId);
+      this.coop.updateMySelection({ ready: !(me?.ready) });
+    });
+    document.getElementById('btn-coop-start')?.addEventListener('click', () => {
+      this.coop?.startCoopMatch();
+    });
+
     document.getElementById('btn-select-shop')?.addEventListener('click', () => {
       this.returnToSelect = true;
       this.openMeta('shop');
@@ -1100,12 +1392,28 @@ export class ScreenManager {
     document.getElementById('btn-pause-restart').addEventListener('click', () => this.launchSelectedRun());
     document.getElementById('btn-pause-quit').addEventListener('click', () => {
       document.getElementById('modal-pause').classList.add('hidden');
+      if (this.game.netMode !== 'solo') {
+        this.coop?.leave();
+        this.showTitle();
+        return;
+      }
       this.game.endRun(false);
     });
 
     // Game Over buttons
-    document.getElementById('btn-go-retry').addEventListener('click', () => this.launchSelectedRun());
-    document.getElementById('btn-go-title').addEventListener('click', () => this.showTitle());
+    document.getElementById('btn-go-retry').addEventListener('click', () => {
+      if (this.game.netMode !== 'solo') {
+        this.coop?.leave();
+        this.showTitle();
+        this.openCoop();
+        return;
+      }
+      this.launchSelectedRun();
+    });
+    document.getElementById('btn-go-title').addEventListener('click', () => {
+      if (this.coop?.inRoom) this.coop.leave();
+      this.showTitle();
+    });
     document.getElementById('btn-go-shop').addEventListener('click', () => {
       this.showTitle();
       this.openMeta('shop');

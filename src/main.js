@@ -1,10 +1,11 @@
-import { SaveManager } from './engine/storage.js?v=13';
+import { SaveManager } from './engine/storage.js?v=16';
 import { SoundEngine } from './engine/audio.js';
 import { AssetStore } from './engine/assets.js?v=15';
-import { InputController } from './engine/input.js?v=10';
-import { GameEngine } from './engine/game.js?v=15';
-import { HudController } from './ui/hud.js?v=13';
-import { ScreenManager } from './ui/screens.js?v=15';
+import { InputController } from './engine/input.js?v=17';
+import { GameEngine } from './engine/game.js?v=18';
+import { CoopManager } from './engine/coop.js?v=18';
+import { HudController } from './ui/hud.js?v=17';
+import { ScreenManager } from './ui/screens.js?v=17';
 
 async function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -15,10 +16,11 @@ async function bootstrap() {
 
   let screens = null;
   let game = null;
+  let coop = null;
 
   const input = new InputController(canvas, {
     isPlaying: () => game && game.state === 'playing',
-    isLevelUp: () => game && game.state === 'levelup',
+    isLevelUp: () => game && (game.state === 'levelup' || game._isChoosingUpgrade),
     onPickUpgrade: (idx) => screens && screens.selectLevelUpChoice(idx),
     onRerollUpgrade: () => screens && screens.rerollLevelUpChoices(),
     onSkill: (slot) => game && game.triggerSkill(slot),
@@ -46,7 +48,27 @@ async function bootstrap() {
     },
   });
 
-  screens = new ScreenManager({ save, audio, assets, game, hud });
+  coop = new CoopManager({
+    save,
+    game,
+    callbacks: {
+      onStatus: (text) => screens && screens.setCoopStatus(text, coop.net.connected),
+      onPing: () => screens && screens.renderCoopRoom(coop.getRoomSnapshot()),
+      onRoomUpdate: (snap) => screens && screens.renderCoopRoom(snap),
+      onError: (msg) => screens && screens.showCoopError(msg),
+      onMatchStart: (payload, isHost) => screens && screens.launchCoopMatch(payload, isHost),
+      onHostLeftMidGame: () => {
+        if (screens) {
+          screens.showTitle();
+          screens.openCoop();
+          screens.showCoopError('房主已离开，联机战局已结束');
+        }
+      },
+    },
+  });
+  game.setCoop(coop);
+
+  screens = new ScreenManager({ save, audio, assets, game, hud, coop });
 
   // Unlock Web Audio cleanly on first pointer/key gesture
   const unlockOnce = () => {
@@ -59,6 +81,15 @@ async function bootstrap() {
 
   await assets.preloadAll();
   screens.showTitle();
+
+  // Auto-open Co-op Lobby pre-filled when opening a friend's invite link (?room=XXXXXX)!
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const inviteRoom = params.get('room');
+    if (inviteRoom && inviteRoom.trim().length >= 4) {
+      screens.openCoop(inviteRoom.trim());
+    }
+  } catch {}
 }
 
 bootstrap();

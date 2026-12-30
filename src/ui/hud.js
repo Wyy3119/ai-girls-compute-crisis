@@ -47,6 +47,7 @@ export class HudController {
       btnE: document.getElementById('btn-skill-e'),
       btnR: document.getElementById('btn-skill-r'),
       btnDash: document.getElementById('btn-skill-dash'),
+      coopStrip: document.getElementById('hud-coop-strip'),
     };
     this._lastCharId = null;
   }
@@ -155,6 +156,32 @@ export class HudController {
     this.updateCd(this.el.btnE, this.el.cdE, p.cooldowns.e, comboFlags.e);
     this.updateCd(this.el.btnR, this.el.cdR, p.cooldowns.r, comboFlags.r);
     this.updateCd(this.el.btnDash, this.el.cdDash, p.dashCd, false);
+
+    // Co-op Squad Strip + Live Ping Badge
+    if (this.el.coopStrip) {
+      if (game.netMode !== 'solo' && game.coop) {
+        const modeTxt = game.coop.net.transportMode === 'p2p' ? '🟢 P2P' : '🟡 中继';
+        const pingTxt = game.coop.net.pingMs > 0 ? ` ${game.coop.net.pingMs}ms` : '';
+        const tmHtml = [...game.teammates.values()].map((tm) => {
+          const pct = Math.max(0, Math.min(100, Math.round((tm.hp / Math.max(1, tm.maxHp)) * 100)));
+          return `
+            <div class="coop-mate-chip ${tm.downed ? 'downed' : ''}">
+              <img src="${tm.char.portrait}" alt="${tm.displayName}" />
+              <div class="cm-info">
+                <span>${tm.displayName || tm.char.name}</span>
+                <div class="cm-hp"><div style="width:${pct}%"></div></div>
+              </div>
+              ${tm.downed ? '<b class="cm-sos">🆘</b>' : ''}
+            </div>
+          `;
+        }).join('');
+        this.el.coopStrip.innerHTML = `<span class="coop-net-pill">${modeTxt}${pingTxt} · 房${game.coop.roomCode}</span>${tmHtml}`;
+        this.el.coopStrip.classList.remove('hidden');
+      } else {
+        this.el.coopStrip.classList.add('hidden');
+        this.el.coopStrip.innerHTML = '';
+      }
+    }
   }
 
   computeComboReady(game) {

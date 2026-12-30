@@ -289,13 +289,14 @@ export class WorldMap {
       if (ch.hitFlash > 0) ch.hitFlash = Math.max(0, ch.hitFlash - dt);
     }
 
+    const alivePlayers = game.getAlivePlayers ? game.getAlivePlayers() : [p];
     for (const sh of this.shrines) {
       if (sh.cooldown > 0) {
         sh.cooldown = Math.max(0, sh.cooldown - dt);
         sh.progress = 0;
         continue;
       }
-      const inRing = Math.hypot(p.x - sh.x, p.y - sh.y) <= sh.radius + p.radius * 0.5;
+      const inRing = alivePlayers.some((pl) => Math.hypot(pl.x - sh.x, pl.y - sh.y) <= sh.radius + pl.radius * 0.5);
       if (inRing) {
         sh.progress = Math.min(1, sh.progress + dt / 1.5);
         if (sh.progress >= 1) {
@@ -303,16 +304,18 @@ export class WorldMap {
           sh.cooldown = 42;
           game.audio.playLevelUp();
           if (sh.kind === 'heal') {
-            const healAmt = Math.round(p.maxHp * 0.45);
-            p.hp = Math.min(p.maxHp, p.hp + healAmt);
-            p.shield = Math.max(p.shield, p.maxShield + 35);
-            game.vfx.spawnDamageNumber(p.x, p.y - 30, healAmt, { heal: true, fb: game.feedback });
+            for (const pl of alivePlayers) {
+              const healAmt = Math.round(pl.maxHp * 0.45);
+              pl.hp = Math.min(pl.maxHp, pl.hp + healAmt);
+              pl.shield = Math.max(pl.shield, pl.maxShield + 35);
+              game.vfx.spawnDamageNumber(pl.x, pl.y - 30, healAmt, { heal: true, fb: game.feedback });
+            }
             game.vfx.spawnRing(sh.x, sh.y, { startR: 20, endR: 220, color: '#34d399', fill: '#10b981', duration: 0.65, runes: true });
-            game.vfx.spawnBanner(sh.x, sh.y - 45, '💚 算力祭坛激活 · 生命与护盾恢复!', '#4ade80');
+            game.vfx.spawnBanner(sh.x, sh.y - 45, '💚 算力祭坛激活 · 全队生命与护盾恢复!', '#4ade80');
           } else {
-            p.shrineBuffTimer = 14;
+            for (const pl of alivePlayers) pl.shrineBuffTimer = 14;
             game.vfx.spawnRing(sh.x, sh.y, { startR: 20, endR: 240, color: '#fbbf24', fill: '#f59e0b', duration: 0.65, runes: true });
-            game.vfx.spawnBanner(sh.x, sh.y - 45, '⚡ 超频祭坛激活 · 攻速移速爆发 14s!', '#fde047');
+            game.vfx.spawnBanner(sh.x, sh.y - 45, '⚡ 超频祭坛激活 · 全队攻速移速爆发 14s!', '#fde047');
           }
           game.vfx.spawnParticles(sh.x, sh.y, {
             count: 34,
@@ -1194,6 +1197,17 @@ export class WorldMap {
     const cy = viewH / 2;
 
     const targets = [];
+    if (game.teammates && game.teammates.size > 0) {
+      for (const tm of game.teammates.values()) {
+        targets.push({
+          x: tm.x,
+          y: tm.y,
+          color: tm.downed ? '#f43f5e' : '#22d3ee',
+          label: tm.downed ? `🆘救${tm.displayName || '队友'}` : (tm.displayName || '队友'),
+          priority: tm.downed ? 4 : 2,
+        });
+      }
+    }
     for (const e of game.enemies) {
       if (e.isBoss) targets.push({ x: e.x, y: e.y, color: '#fb7185', label: 'BOSS', priority: 3 });
       else if (e.isElite) targets.push({ x: e.x, y: e.y, color: '#fde047', label: '精英', priority: 2 });
@@ -1221,7 +1235,8 @@ export class WorldMap {
         Math.abs(sin) > 0.001 ? padY / Math.abs(sin) : 9999
       );
       const ix = cx + cos * scale;
-      const iy = cy + sin * scale;
+      let iy = cy + sin * scale;
+      if (game.netMode !== 'solo' && iy < 82 && Math.abs(ix - cx) < 240) iy = 82;
 
       ctx.save();
       ctx.translate(ix, iy);
@@ -1310,6 +1325,16 @@ export class WorldMap {
     ctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
     ctx.lineWidth = 1;
     ctx.strokeRect(cam.x * scaleX, cam.y * scaleY, viewW * scaleX, viewH * scaleY);
+
+    if (game.teammates && game.teammates.size > 0) {
+      for (const tm of game.teammates.values()) {
+        ctx.fillStyle = tm.downed ? '#f43f5e' : '#34d399';
+        ctx.beginPath(); ctx.arc(tm.x * scaleX, tm.y * scaleY, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
 
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(p.x * scaleX, p.y * scaleY, 3.4, 0, Math.PI * 2); ctx.fill();
