@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, FEEDBACK_PRESETS, SHOP_UPGRADES } from '../data/meta.js';
+import { ACHIEVEMENTS, FEEDBACK_PRESETS, SHOP_UPGRADES } from '../data/meta.js?v=13';
 
 const SAVE_KEY = 'ai_girls_compute_crisis_save_v170';
 
@@ -11,6 +11,7 @@ const DEFAULT_SAVE = {
   playedStages: [],
   selectedChar: 'gpt',
   selectedStage: 'void',
+  selectedDifficulty: 'normal',
   selectedOutfits: {},
   settings: {
     autoAttack: true,
@@ -121,9 +122,11 @@ export class SaveManager {
 
   recordRun(summary) {
     const bonuses = this.getMetaBonuses();
+    const diffCry = summary.crystalMult || 1;
     const rawCrystals = Math.round(
-      (summary.kills * 0.12 + summary.bossesDefeated * 32 + summary.level * 2.2 + summary.elapsed * 0.15) *
-        bonuses.crystalMult
+      (summary.kills * 0.12 + summary.bossesDefeated * 38 + summary.level * 2.5 + summary.elapsed * 0.16) *
+        bonuses.crystalMult *
+        diffCry
     );
     const earnedCrystals = Math.max(10, rawCrystals);
     this.data.crystals += earnedCrystals;

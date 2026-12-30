@@ -1,22 +1,24 @@
-const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
-export function createEnemy(type, x, y, stage, difficultyScale = 1) {
+export function createEnemy(type, x, y, stage, difficultyScale = 1, dmgScale = 1) {
   const palette = stage.enemyPalette;
   const defs = {
-    swarmer: { name: '异常体', hp: 56, speed: 125, radius: 16, dmg: 12, exp: 12, gold: 2, color: palette[0] },
-    charger: { name: '冲锋节点', hp: 92, speed: 112, radius: 19, dmg: 18, exp: 20, gold: 3, color: palette[1] },
-    shooter: { name: '脉冲发射器', hp: 82, speed: 88, radius: 18, dmg: 14, exp: 22, gold: 4, color: palette[2] },
-    tank: { name: '重甲缓存', hp: 220, speed: 70, radius: 26, dmg: 22, exp: 36, gold: 6, color: palette[0] },
-    splitter: { name: '裂变张量', hp: 110, speed: 105, radius: 21, dmg: 16, exp: 24, gold: 4, color: palette[1] },
-    mini: { name: '张量碎片', hp: 38, speed: 165, radius: 12, dmg: 10, exp: 8, gold: 1, color: palette[2] },
+    swarmer: { name: '异常体', hp: 96, speed: 142, radius: 16, dmg: 16, exp: 7, gold: 2, color: palette[0] },
+    charger: { name: '冲锋节点', hp: 165, speed: 126, radius: 19, dmg: 24, exp: 11, gold: 3, color: palette[1] },
+    shooter: { name: '脉冲发射器', hp: 142, speed: 96, radius: 18, dmg: 19, exp: 12, gold: 4, color: palette[2] },
+    sniper: { name: '狙击激光塔', hp: 132, speed: 78, radius: 19, dmg: 30, exp: 15, gold: 5, color: '#fb7185' },
+    bomber: { name: '算力轰炸机', hp: 175, speed: 88, radius: 22, dmg: 26, exp: 15, gold: 5, color: '#fb923c' },
+    tank: { name: '重甲缓存', hp: 420, speed: 78, radius: 27, dmg: 28, exp: 24, gold: 7, color: palette[0] },
+    splitter: { name: '裂变张量', hp: 195, speed: 115, radius: 21, dmg: 20, exp: 14, gold: 4, color: palette[1] },
+    mini: { name: '张量碎片', hp: 62, speed: 180, radius: 12, dmg: 13, exp: 4, gold: 1, color: palette[2] },
     elite: {
       name: stage.eliteName,
-      hp: 580,
-      speed: 118,
-      radius: 30,
-      dmg: 24,
-      exp: 95,
-      gold: 18,
+      hp: 1250,
+      speed: 132,
+      radius: 31,
+      dmg: 32,
+      exp: 60,
+      gold: 20,
       color: stage.accentColor,
       isElite: true,
     },
@@ -33,9 +35,9 @@ export function createEnemy(type, x, y, stage, difficultyScale = 1) {
     vy: 0,
     hp: maxHp,
     maxHp,
-    speed: d.speed * (1 + Math.min(0.45, (difficultyScale - 1) * 0.14)),
+    speed: d.speed * (1 + Math.min(0.55, (difficultyScale - 1) * 0.14)),
     radius: d.radius,
-    dmg: Math.round(d.dmg * (1 + (difficultyScale - 1) * 0.25)),
+    dmg: Math.round(d.dmg * (1 + (difficultyScale - 1) * 0.24) * dmgScale),
     exp: d.exp,
     gold: d.gold,
     color: d.color,
@@ -43,18 +45,23 @@ export function createEnemy(type, x, y, stage, difficultyScale = 1) {
     isElite: !!d.isElite,
     isBoss: false,
     hitFlash: 0,
+    knockX: 0,
+    knockY: 0,
     slowTimer: 0,
     stunTimer: 0,
-    aiTimer: 1.0 + Math.random() * 1.4,
+    aiTimer: 0.9 + Math.random() * 1.2,
     chargeState: null,
+    sniperState: null,
     rot: Math.random() * Math.PI * 2,
+    animPhase: Math.random() * Math.PI * 2,
   };
 }
 
-export function createBoss(stage, tier = 1, x, y) {
+export function createBoss(stage, tier = 1, x, y, modeCfg = { bossHp: 1, dmg: 1, bulletSpd: 1 }) {
   const b = stage.boss;
-  const tierScale = 1 + (tier - 1) * 0.85;
-  const maxHp = Math.round(b.baseHp * tierScale);
+  // Balanced escalating Boss HP curve (25-45s exciting fights, beatable on Hard Mode!)
+  const tierMult = tier === 1 ? 1.75 : tier === 2 ? 3.2 : 5.4 * Math.pow(1.38, Math.max(0, tier - 3));
+  const maxHp = Math.round(b.baseHp * tierMult * (modeCfg.bossHp || 1));
   const tierLabel = ROMAN[Math.min(ROMAN.length - 1, tier - 1)];
   return {
     id: `boss_${stage.id}_${tier}`,
@@ -68,24 +75,27 @@ export function createBoss(stage, tier = 1, x, y) {
     vy: 0,
     hp: maxHp,
     maxHp,
-    speed: b.speed * (1 + (tier - 1) * 0.08),
+    speed: b.speed * (1.1 + (tier - 1) * 0.11),
     radius: b.radius,
-    dmg: Math.round(24 * (1 + (tier - 1) * 0.22)),
-    exp: 260 * tier,
-    gold: 55 * tier,
+    dmg: Math.round(30 * (1 + (tier - 1) * 0.26) * (modeCfg.dmg || 1)),
+    exp: 150 * tier,
+    gold: 65 * tier,
     color: b.color,
     accent: b.accent,
     isBoss: true,
     isElite: false,
     enraged: false,
     hitFlash: 0,
+    knockX: 0,
+    knockY: 0,
     slowTimer: 0,
     stunTimer: 0,
     patterns: b.patterns,
     patternIdx: 0,
-    aiTimer: 1.8,
+    aiTimer: 1.35,
     activeAttack: null,
     rot: 0,
+    animPhase: 0,
   };
 }
 
@@ -93,20 +103,73 @@ export function updateEnemyAI(game, e, dt) {
   const p = game.player;
   if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
   if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
+  if (e.bloodMarkTimer > 0) e.bloodMarkTimer = Math.max(0, e.bloodMarkTimer - dt);
+  if (e.wetTimer > 0) e.wetTimer = Math.max(0, e.wetTimer - dt);
+  if (e.auditTimer > 0) {
+    e.auditTimer = Math.max(0, e.auditTimer - dt);
+    // Claude Exclusive: 红蓝批注灼烧 DOT
+    if (p.claudeAuditDot > 0) {
+      e.auditTick = (e.auditTick ?? 0.5) - dt;
+      if (e.auditTick <= 0) {
+        e.auditTick = 0.5;
+        game.damageEnemy(e, game.getPlayerAttackPower() * (0.38 * p.claudeAuditDot), { noChain: true, color: '#fbbf24' });
+        if (e.hp <= 0) return;
+      }
+    }
+  }
+  if (e.virusTimer > 0) {
+    e.virusTimer = Math.max(0, e.virusTimer - dt);
+    e.virusTick = (e.virusTick ?? 0.5) - dt;
+    if (e.virusTick <= 0) {
+      e.virusTick = 0.5;
+      const vDmg = game.getPlayerAttackPower() * (0.28 * Math.max(1, p.virusLevel || 1));
+      game.damageEnemy(e, vDmg, { noChain: true, color: '#4ade80' });
+      game.vfx.spawnParticles(e.x, e.y, { count: 2, color: '#4ade80', speedMax: 75, sizeMax: 3.2 });
+      if (e.hp <= 0) return;
+    }
+  }
   if (e.stunTimer > 0) {
     e.stunTimer = Math.max(0, e.stunTimer - dt);
     return;
   }
 
-  const speedMult = e.slowTimer > 0 ? 0.52 : 1.0;
+  let speedMult = e.slowTimer > 0 ? 0.56 : 1.0;
+  if (e.auditTimer > 0 && p.claudeAuditDot > 0) speedMult = Math.min(speedMult, 0.34);
+  const bSpd = game.difficultyCfg?.bulletSpd || 1;
   const dx = p.x - e.x;
   const dy = p.y - e.y;
   const dist = Math.hypot(dx, dy) || 1;
   const ang = Math.atan2(dy, dx);
-  e.rot += dt * (e.isBoss ? 1.1 : 2.0);
+  e.rot += dt * (e.isBoss ? 1.3 : 2.3);
+  e.animPhase = (e.animPhase || 0) + dt * (e.type === 'swarmer' ? 11 : 7);
+
+  // Decay hit knockback smoothly
+  if (e.knockX || e.knockY) {
+    e.x += e.knockX * dt;
+    e.y += e.knockY * dt;
+    e.knockX *= Math.exp(-12 * dt);
+    e.knockY *= Math.exp(-12 * dt);
+  }
 
   if (e.isBoss) {
     updateBossAI(game, e, dt, dist, ang, speedMult);
+    return;
+  }
+
+  // Sniper lock-on railgun state
+  if (e.sniperState) {
+    e.sniperState.t -= dt;
+    if (e.sniperState.t > 0.35) {
+      e.sniperState.ang = ang; // Tracks early, locks final 0.35s so player can dodge!
+    }
+    if (e.sniperState.t <= 0) {
+      const sa = e.sniperState.ang;
+      game.spawnEnemyBullet(e.x, e.y, Math.cos(sa) * 620 * bSpd, Math.sin(sa) * 620 * bSpd, 8, e.dmg, '#fb7185');
+      game.vfx.spawnBeam(e.x, e.y, e.x + Math.cos(sa) * 650, e.y + Math.sin(sa) * 650, {
+        color: '#f43f5e', coreColor: '#ffe4e6', width: 9, duration: 0.16,
+      });
+      e.sniperState = null;
+    }
     return;
   }
 
@@ -116,38 +179,63 @@ export function updateEnemyAI(game, e, dt) {
     if (e.chargeState.phase === 'telegraph') {
       if (e.chargeState.t <= 0) {
         e.chargeState.phase = 'dash';
-        e.chargeState.t = 0.34;
+        e.chargeState.t = 0.36;
       }
       return;
     }
-    e.x += Math.cos(e.chargeState.ang) * e.speed * 3.8 * dt;
-    e.y += Math.sin(e.chargeState.ang) * e.speed * 3.8 * dt;
+    e.x += Math.cos(e.chargeState.ang) * e.speed * 4.1 * dt;
+    e.y += Math.sin(e.chargeState.ang) * e.speed * 4.1 * dt;
     if (e.chargeState.t <= 0) e.chargeState = null;
-    clampToArena(e, game.arena);
+    if (game.world) game.world.resolveCircleCollision(e, 0.85);
+    else clampToArena(e, game.arena);
     return;
   }
 
-  if (e.type === 'shooter' || (e.isElite && dist < 340)) {
-    const desiredDist = e.isElite ? 200 : 250;
+  if (e.type === 'sniper') {
+    const desiredDist = 360;
+    const moveDir = dist > desiredDist ? 1 : dist < 240 ? -0.8 : 0.15;
+    e.x += Math.cos(ang) * moveDir * e.speed * speedMult * dt;
+    e.y += Math.sin(ang) * moveDir * e.speed * speedMult * dt;
+    e.aiTimer -= dt;
+    if (e.aiTimer <= 0 && dist < 560) {
+      e.aiTimer = 3.1;
+      e.sniperState = { t: 1.05, ang };
+    }
+  } else if (e.type === 'bomber') {
+    const desiredDist = 290;
+    const moveDir = dist > desiredDist ? 1 : dist < 190 ? -0.6 : 0.2;
+    e.x += (Math.cos(ang) * moveDir + Math.cos(ang + Math.PI / 2) * 0.45) * e.speed * speedMult * dt;
+    e.y += (Math.sin(ang) * moveDir + Math.sin(ang + Math.PI / 2) * 0.45) * e.speed * speedMult * dt;
+    e.aiTimer -= dt;
+    if (e.aiTimer <= 0 && dist < 520) {
+      e.aiTimer = 2.8;
+      const move = game.input.getMoveVector();
+      const tx = Math.max(game.arena.left + 70, Math.min(game.arena.right - 70, p.x + move.x * 110 + (Math.random() - 0.5) * 70));
+      const ty = Math.max(game.arena.top + 70, Math.min(game.arena.bottom - 70, p.y + move.y * 110 + (Math.random() - 0.5) * 70));
+      game.vfx.zones.push({ kind: 'bomb_warn', x: tx, y: ty, radius: 66, life: 1.1, maxLife: 1.1, dmg: e.dmg });
+    }
+  } else if (e.type === 'shooter' || (e.isElite && dist < 380)) {
+    const desiredDist = e.isElite ? 220 : 260;
     const moveDir = dist > desiredDist ? 1 : dist < desiredDist - 55 ? -0.65 : 0.25;
-    e.x += (Math.cos(ang) * moveDir + Math.cos(ang + Math.PI / 2) * 0.35) * e.speed * speedMult * dt;
-    e.y += (Math.sin(ang) * moveDir + Math.sin(ang + Math.PI / 2) * 0.35) * e.speed * speedMult * dt;
+    e.x += (Math.cos(ang) * moveDir + Math.cos(ang + Math.PI / 2) * 0.4) * e.speed * speedMult * dt;
+    e.y += (Math.sin(ang) * moveDir + Math.sin(ang + Math.PI / 2) * 0.4) * e.speed * speedMult * dt;
     e.aiTimer -= dt;
     if (e.aiTimer <= 0) {
-      e.aiTimer = e.isElite ? 1.7 : 2.2;
-      const count = e.isElite ? 5 : 1;
+      e.aiTimer = e.isElite ? 1.45 : 1.85;
+      const count = e.isElite ? 7 : (game.elapsed > 85 ? 3 : 1);
+      const spd = (e.isElite ? 345 : 320) * bSpd;
       for (let i = 0; i < count; i++) {
-        const a = ang + (i - (count - 1) / 2) * 0.24;
-        game.spawnEnemyBullet(e.x, e.y, Math.cos(a) * 265, Math.sin(a) * 265, e.isElite ? 8 : 6, e.dmg, e.accent);
+        const a = ang + (i - (count - 1) / 2) * 0.22;
+        game.spawnEnemyBullet(e.x, e.y, Math.cos(a) * spd, Math.sin(a) * spd, e.isElite ? 8 : 6.5, e.dmg, e.accent);
       }
     }
   } else if (e.type === 'charger') {
     e.x += Math.cos(ang) * e.speed * speedMult * dt;
     e.y += Math.sin(ang) * e.speed * speedMult * dt;
     e.aiTimer -= dt;
-    if (e.aiTimer <= 0 && dist < 310) {
-      e.aiTimer = 3.2;
-      e.chargeState = { phase: 'telegraph', t: 0.45, ang };
+    if (e.aiTimer <= 0 && dist < 340) {
+      e.aiTimer = 2.6;
+      e.chargeState = { phase: 'telegraph', t: 0.42, ang };
     }
   } else {
     e.x += Math.cos(ang) * e.speed * speedMult * dt;
@@ -162,13 +250,21 @@ export function updateEnemyAI(game, e, dt) {
 }
 
 function updateBossAI(game, b, dt, dist, ang, speedMult) {
-  // Check Phase 2 Enrage at 50% HP
+  const bSpd = game.difficultyCfg?.bulletSpd || 1;
+  // Check Phase 2 Enrage at 50% HP: dramatic shockwave + bullet ring + escort summon!
   if (!b.enraged && b.hp <= b.maxHp * 0.5) {
     b.enraged = true;
-    game.vfx.spawnRing(b.x, b.y, { startR: 30, endR: 320, color: '#f43f5e', lineWidth: 7, duration: 0.65, runes: true });
-    game.vfx.spawnBanner(b.x, b.y - 72, `⚠️ ${b.name} 狂暴阶段!`, '#fb7185');
+    game.vfx.spawnRing(b.x, b.y, { startR: 30, endR: 360, color: '#f43f5e', lineWidth: 8, duration: 0.7, runes: true });
+    game.vfx.spawnBanner(b.x, b.y - 78, `⚠️ ${b.name} 进入狂暴二阶段!`, '#fb7185');
     game.audio.playBossWarn();
-    game.vfx.triggerFeedback(game.feedback, { heavy: true, shake: 12, hitstop: 0.05 });
+    game.vfx.triggerFeedback(game.feedback, { heavy: true, shake: 9.5, hitstop: 0.045, priority: 'event' });
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      game.spawnEnemyBullet(b.x, b.y, Math.cos(a) * 320 * bSpd, Math.sin(a) * 320 * bSpd, 8, b.dmg * 0.85, '#fb7185');
+    }
+    for (let k = 0; k < 3; k++) {
+      game.spawnSingleEnemy(k === 0 ? 'sniper' : 'charger');
+    }
   }
 
   // Handle active telegraph/firing attack
@@ -181,7 +277,7 @@ function updateBossAI(game, b, dt, dist, ang, speedMult) {
       if (atk.t >= warnDur && !atk.fired) {
         atk.fired = true;
         game.audio.playSkill('q');
-        game.vfx.triggerFeedback(game.feedback, { heavy: true, shake: 9 });
+        game.vfx.triggerFeedback(game.feedback, { heavy: true, shake: 7.5, priority: 'event' });
       }
       if (atk.fired) {
         atk.baseAngle += (b.enraged ? 0.55 : 0.32) * dt;
@@ -253,42 +349,50 @@ function updateBossAI(game, b, dt, dist, ang, speedMult) {
   if (b.aiTimer <= 0) {
     const pattern = b.patterns[b.patternIdx % b.patterns.length];
     b.patternIdx += 1;
-    b.aiTimer = b.enraged ? 2.4 : 3.2;
+    b.aiTimer = b.enraged ? 1.95 : 2.55;
 
     if (pattern === 'cross_laser') {
       game.bossWarnText = '交叉射线预警!';
       game.bossWarnTimer = 1.6;
       b.activeAttack = { kind: 'cross_laser', t: 0, baseAngle: ang, fired: false };
+      if (b.enraged) {
+        // Combo: drop a slow zone right near player during enraged cross-laser!
+        game.vfx.zones.push({ kind: 'slow_enemy', x: game.player.x, y: game.player.y, radius: 78, life: 5.5, maxLife: 5.5 });
+      }
     } else if (pattern === 'bullet_ring') {
-      const count = b.enraged ? 20 : 14;
+      const count = b.enraged ? 24 : 16;
       for (let i = 0; i < count; i++) {
         const a = ang + (i / count) * Math.PI * 2;
-        game.spawnEnemyBullet(b.x, b.y, Math.cos(a) * 265, Math.sin(a) * 265, 8, b.dmg * 0.85, '#fb7185');
+        game.spawnEnemyBullet(b.x, b.y, Math.cos(a) * 335 * bSpd, Math.sin(a) * 335 * bSpd, 8, b.dmg * 0.9, '#fb7185');
+        if (b.enraged && i % 2 === 0) {
+          const a2 = a + Math.PI / count;
+          game.spawnEnemyBullet(b.x, b.y, Math.cos(a2) * 245 * bSpd, Math.sin(a2) * 245 * bSpd, 7.5, b.dmg * 0.85, '#c084fc');
+        }
       }
-      game.vfx.spawnRing(b.x, b.y, { startR: b.radius, endR: b.radius + 95, color: '#fb7185', duration: 0.35 });
+      game.vfx.spawnRing(b.x, b.y, { startR: b.radius, endR: b.radius + 105, color: '#fb7185', duration: 0.35 });
     } else if (pattern === 'slow_zones') {
       game.bossWarnText = '减速力场展开!';
       game.bossWarnTimer = 1.5;
-      const num = b.enraged ? 3 : 2;
+      const num = b.enraged ? 4 : 3;
       for (let i = 0; i < num; i++) {
-        const zx = Math.max(game.arena.left + 90, Math.min(game.arena.right - 90, game.player.x + (Math.random() - 0.5) * 260));
-        const zy = Math.max(game.arena.top + 90, Math.min(game.arena.bottom - 90, game.player.y + (Math.random() - 0.5) * 220));
-        game.vfx.zones.push({ kind: 'slow_enemy', x: zx, y: zy, radius: 74, life: 6.5, maxLife: 6.5 });
+        const zx = Math.max(game.arena.left + 90, Math.min(game.arena.right - 90, game.player.x + (Math.random() - 0.5) * 280));
+        const zy = Math.max(game.arena.top + 90, Math.min(game.arena.bottom - 90, game.player.y + (Math.random() - 0.5) * 240));
+        game.vfx.zones.push({ kind: 'slow_enemy', x: zx, y: zy, radius: 78, life: 6.5, maxLife: 6.5 });
       }
     } else if (pattern === 'bombardment') {
       game.bossWarnText = '高能饱和轰炸!';
       game.bossWarnTimer = 1.5;
-      const num = b.enraged ? 5 : 3;
+      const num = b.enraged ? 7 : 4;
       for (let i = 0; i < num; i++) {
-        const zx = Math.max(game.arena.left + 80, Math.min(game.arena.right - 80, game.player.x + (Math.random() - 0.5) * 260));
-        const zy = Math.max(game.arena.top + 80, Math.min(game.arena.bottom - 80, game.player.y + (Math.random() - 0.5) * 220));
+        const zx = Math.max(game.arena.left + 80, Math.min(game.arena.right - 80, game.player.x + (Math.random() - 0.5) * 320));
+        const zy = Math.max(game.arena.top + 80, Math.min(game.arena.bottom - 80, game.player.y + (Math.random() - 0.5) * 260));
         game.vfx.zones.push({
           kind: 'bomb_warn',
           x: zx,
           y: zy,
-          radius: 78,
-          life: 1.15,
-          maxLife: 1.15,
+          radius: 82,
+          life: 1.05,
+          maxLife: 1.05,
           dmg: b.dmg * 1.25,
         });
       }
@@ -324,7 +428,21 @@ export function renderEnemy(ctx, e, time, bossSprite = null) {
   ctx.save();
   ctx.translate(e.x, e.y);
 
-  // Telegraph lines for chargers & boss attacks
+  // Telegraph lines for chargers, snipers & boss attacks
+  if (e.sniperState) {
+    ctx.save();
+    ctx.rotate(e.sniperState.ang);
+    const locked = e.sniperState.t <= 0.35;
+    ctx.strokeStyle = locked ? '#ffffff' : 'rgba(244, 63, 94, 0.85)';
+    ctx.lineWidth = locked ? 3 : 1.8;
+    ctx.setLineDash(locked ? [] : [8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(660, 0);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
   if (e.chargeState && e.chargeState.phase === 'telegraph') {
     ctx.save();
     ctx.rotate(e.chargeState.ang);
@@ -395,6 +513,59 @@ export function renderEnemy(ctx, e, time, bossSprite = null) {
     ctx.stroke();
   }
 
+  // Synergy Status Marks: Grok X-Blood Mark, DeepSeek Soaked, Claude Audit Vuln!
+  if (e.bloodMarkTimer > 0) {
+    ctx.save();
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 3;
+    const ms = Math.min(18, e.radius * 0.72);
+    ctx.beginPath();
+    ctx.moveTo(-ms, -ms); ctx.lineTo(ms, ms);
+    ctx.moveTo(ms, -ms); ctx.lineTo(-ms, ms);
+    ctx.stroke();
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (e.wetTimer > 0) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius + 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+  if (e.auditTimer > 0) {
+    ctx.save();
+    ctx.rotate(time * 2.5);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-e.radius * 0.85, -e.radius * 0.85, e.radius * 1.7, e.radius * 1.7);
+    ctx.restore();
+  }
+  if (e.virusTimer > 0) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius + 6, time * 3, time * 3 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#4ade80';
+    for (let k = 0; k < 3; k++) {
+      const a = time * 4 + k * 2.1;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * (e.radius + 4), Math.sin(a) * (e.radius + 4), 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   // Mini HP bar for damaged non-boss enemies
   if (!e.isBoss && (e.hp < e.maxHp || e.isElite)) {
     const bw = e.isElite ? 66 : 36;
@@ -419,92 +590,220 @@ export function renderEnemy(ctx, e, time, bossSprite = null) {
 }
 
 function renderRegularEnemy(ctx, e, time) {
-  const pulse = 1 + Math.sin(time * 7 + e.rot) * 0.06;
+  const hover = Math.sin(e.animPhase || time * 5) * 2.2;
+  const pulse = 1 + Math.sin(time * 6 + e.rot) * 0.035;
+  const r = e.radius;
+  ctx.translate(0, hover);
   ctx.scale(pulse, pulse);
 
   if (e.isElite) {
     ctx.save();
-    ctx.rotate(time * 1.6);
+    ctx.rotate(time * 1.5);
     ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([8, 6]);
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([10, 6]);
     ctx.beginPath();
-    ctx.arc(0, 0, e.radius + 9, 0, Math.PI * 2);
+    ctx.arc(0, 0, r + 10, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+    // 3 orbiting golden elite crown gems
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * (r + 10), Math.sin(a) * (r + 10), 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
-  const fill = e.hitFlash > 0 ? '#ffffff' : e.color;
-  ctx.fillStyle = fill;
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 2.5;
+  const flash = e.hitFlash > 0;
+  const fill = flash ? '#ffffff' : e.color;
+  ctx.strokeStyle = '#090d1a';
+  ctx.lineWidth = 2.4;
 
-  if (e.type === 'swarmer' || e.type === 'mini') {
-    // Sleek glowing cyber-orb / drone with tentacles/fins
+  if (e.type === 'sniper') {
+    // Sleek Twin-Rail Cyber Sniper Prism with charging optical lens
+    ctx.rotate(e.sniperState ? e.sniperState.ang : e.rot);
+    // Rear stabilizers
+    ctx.fillStyle = flash ? '#ffffff' : '#1e293b';
     ctx.beginPath();
-    ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#0f172a';
+    ctx.moveTo(-r * 0.3, -r * 0.55); ctx.lineTo(-r * 1.15, -r * 0.92); ctx.lineTo(-r * 0.85, -r * 0.25); ctx.closePath();
+    ctx.moveTo(-r * 0.3, r * 0.55); ctx.lineTo(-r * 1.15, r * 0.92); ctx.lineTo(-r * 0.85, r * 0.25); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Twin forward railgun barrels
+    ctx.fillStyle = fill;
     ctx.beginPath();
-    ctx.arc(0, 0, e.radius * 0.48, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#fef08a';
-    ctx.beginPath();
-    ctx.arc(0, 0, e.radius * 0.24, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (e.type === 'charger') {
-    ctx.rotate(e.rot);
-    ctx.beginPath();
-    ctx.moveTo(e.radius * 1.25, 0);
-    ctx.lineTo(-e.radius * 0.85, -e.radius * 0.85);
-    ctx.lineTo(-e.radius * 0.35, 0);
-    ctx.lineTo(-e.radius * 0.85, e.radius * 0.85);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.moveTo(r * 1.45, -r * 0.24); ctx.lineTo(r * 0.1, -r * 0.72); ctx.lineTo(-r * 0.9, -r * 0.28); ctx.lineTo(-r * 0.5, -r * 0.1); ctx.closePath();
+    ctx.moveTo(r * 1.45, r * 0.24); ctx.lineTo(r * 0.1, r * 0.72); ctx.lineTo(-r * 0.9, r * 0.28); ctx.lineTo(-r * 0.5, r * 0.1); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Glowing sniper optic lens
+    const locked = e.sniperState && e.sniperState.t <= 0.35;
+    ctx.fillStyle = locked ? '#ffffff' : '#f43f5e';
+    ctx.beginPath(); ctx.arc(r * 0.25, 0, locked ? 6 : 4.6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.arc(3, 0, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (e.type === 'shooter') {
-    ctx.rotate(time * 2);
+    ctx.beginPath(); ctx.arc(r * 0.32, 0, 2.2, 0, Math.PI * 2); ctx.fill();
+  } else if (e.type === 'bomber') {
+    // Heavy Siege Mortar Hex-Pod with glowing central ordnance core & hazard corner plates
+    ctx.rotate(time * 0.9);
+    ctx.fillStyle = flash ? '#ffffff' : '#1e1b2e';
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      const r = i % 2 === 0 ? e.radius * 1.15 : e.radius * 0.72;
-      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      if (i === 0) ctx.moveTo(Math.cos(a) * r * 1.08, Math.sin(a) * r * 1.08);
+      else ctx.lineTo(Math.cos(a) * r * 1.08, Math.sin(a) * r * 1.08);
     }
     ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#fff';
+    ctx.fill(); ctx.stroke();
+    // 3 armored orange-amber bumper petals
+    ctx.fillStyle = fill;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.roundRect(r * 0.42, -r * 0.36, r * 0.58, r * 0.72, 3);
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    // Recessed glowing bomb bay
+    ctx.fillStyle = '#450a0a';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.52, 0, Math.PI * 2); ctx.fill();
+    const glow = 0.72 + 0.28 * Math.sin(time * 12);
+    ctx.fillStyle = flash ? '#ffffff' : `rgba(253, 224, 71, ${glow})`;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2); ctx.fill();
+  } else if (e.type === 'swarmer' || e.type === 'mini') {
+    // Cyber-Wasp / Void Mite Drone with animated fluttering neon wing-fins & visor eye!
+    const wingFlap = Math.sin((e.animPhase || time * 11) * 1.6) * 0.35;
+    // Left & right translucent energy wing fins
+    ctx.fillStyle = flash ? '#ffffff' : e.accent;
+    ctx.globalAlpha = 0.72;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.rotate(side * (0.45 + wingFlap));
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.2, side * r * 0.85, r * 0.62, r * 0.26, side * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    // Armored insectoid shell
+    ctx.fillStyle = fill;
     ctx.beginPath();
-    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.moveTo(r * 1.05, 0);
+    ctx.quadraticCurveTo(r * 0.35, -r * 0.92, -r * 0.88, -r * 0.52);
+    ctx.lineTo(-r * 1.05, 0);
+    ctx.lineTo(-r * 0.88, r * 0.52);
+    ctx.quadraticCurveTo(r * 0.35, r * 0.92, r * 1.05, 0);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Dark cyber visor + glowing pupil
+    ctx.fillStyle = '#090d1a';
+    ctx.beginPath(); ctx.ellipse(r * 0.25, 0, r * 0.38, r * 0.44, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = flash ? '#ffffff' : '#fef08a';
+    ctx.beginPath(); ctx.arc(r * 0.36, 0, Math.max(2.6, r * 0.2), 0, Math.PI * 2); ctx.fill();
+  } else if (e.type === 'charger') {
+    // Razor Spear-Striker with thruster flame & swept interceptor wings
+    ctx.rotate(e.chargeState ? e.chargeState.ang : e.rot);
+    // Thruster flame cone behind tail
+    const jet = 0.75 + 0.35 * Math.sin(time * 24);
+    ctx.fillStyle = '#fb923c';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.4, -r * 0.28); ctx.lineTo(-r * (1.25 + jet * 0.35), 0); ctx.lineTo(-r * 0.4, r * 0.28);
+    ctx.closePath();
     ctx.fill();
+    // Swept dual wings
+    ctx.fillStyle = flash ? '#ffffff' : '#1e293b';
+    ctx.beginPath();
+    ctx.moveTo(r * 0.65, 0); ctx.lineTo(-r * 0.95, -r * 1.05); ctx.lineTo(-r * 0.45, 0); ctx.lineTo(-r * 0.95, r * 1.05);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Inner spearhead hull
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(r * 1.38, 0); ctx.lineTo(-r * 0.35, -r * 0.56); ctx.lineTo(-r * 0.15, 0); ctx.lineTo(-r * 0.35, r * 0.56);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath(); ctx.arc(r * 0.45, 0, 4.2, 0, Math.PI * 2); ctx.fill();
+  } else if (e.type === 'shooter') {
+    // Arcane Pulse Turret: counter-rotating 3-blade crystal halo + dark hex core
+    ctx.save();
+    ctx.rotate(time * 2.2);
+    ctx.fillStyle = fill;
+    for (let i = 0; i < 3; i++) {
+      ctx.rotate((Math.PI * 2) / 3);
+      ctx.beginPath();
+      ctx.moveTo(r * 1.24, 0);
+      ctx.lineTo(r * 0.52, -r * 0.36);
+      ctx.lineTo(r * 0.35, 0);
+      ctx.lineTo(r * 0.52, r * 0.36);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+    // Inner dark emitter chassis
+    ctx.fillStyle = flash ? '#ffffff' : '#0f172a';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.58, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = e.accent;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.4, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(0, 0, 4.6, 0, Math.PI * 2); ctx.fill();
+  } else if (e.type === 'splitter') {
+    // Twin-Core Quantum Prism (nested counter-rotating diamonds hinting at split!)
+    ctx.save();
+    ctx.rotate(time * 1.8);
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.12); ctx.lineTo(r * 1.12, 0); ctx.lineTo(0, r * 1.12); ctx.lineTo(-r * 1.12, 0);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.rotate(-time * 2.8);
+    ctx.fillStyle = flash ? '#ffffff' : '#0f172a';
+    ctx.strokeStyle = e.accent;
+    ctx.lineWidth = 2;
+    ctx.fillRect(-r * 0.52, -r * 0.52, r * 1.04, r * 1.04);
+    ctx.strokeRect(-r * 0.52, -r * 0.52, r * 1.04, r * 1.04);
+    // Twin glowing cores
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(-r * 0.22, 0, 3.4, 0, Math.PI * 2);
+    ctx.arc(r * 0.22, 0, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   } else {
-    // Tank / Splitter / Elite armored octagon
+    // Tank / Elite Armored Bastion Dreadnought with 4 heavy shield pauldrons & glowing reactor core!
+    ctx.save();
+    ctx.rotate(e.rot * 0.25);
+    ctx.fillStyle = flash ? '#ffffff' : '#1e293b';
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + e.rot * 0.25;
-      const r = e.radius;
+      const a = (i / 8) * Math.PI * 2;
       if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
       else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
     }
     ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.fill(); ctx.stroke();
+    // 4 heavy colored armor shield plates on corners
+    ctx.fillStyle = fill;
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath();
+      ctx.roundRect(r * 0.48, -r * 0.34, r * 0.56, r * 0.68, 4);
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+    // Glowing inner reactor & visor ring
     ctx.strokeStyle = e.accent;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, e.radius * 0.56, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.54, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = e.isElite ? '#fde047' : '#ffffff';
+    ctx.beginPath(); ctx.arc(0, 0, e.isElite ? 7.5 : 5.5, 0, Math.PI * 2); ctx.fill();
   }
 }
 

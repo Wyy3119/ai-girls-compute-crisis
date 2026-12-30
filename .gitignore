@@ -1,6 +1,6 @@
 dist/
 *.zip
-tools/ref_canon/
+tools/
 __pycache__/
 .DS_Store
 Thumbs.db

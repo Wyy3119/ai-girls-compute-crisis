@@ -6,13 +6,19 @@ export const CHARACTERS = [
     enName: 'GPT WHITE DRAGON',
     outfit: '白龙礼装',
     altOutfit: '星穹超载',
+    roleTags: ['召唤军团', '全能爆发', '新手推荐'],
     tagline: '额度重置，算力全开！均衡高爆发与召唤军团的全能法师。',
     stageId: 'void',
-    portrait: './assets/portraits/gpt.png?v=2',
-    sprite: './assets/sprites/gpt.png?v=2',
+    portrait: './assets/portraits/gpt.png?v=10',
+    sprite: './assets/sprites/gpt.png?v=10',
     primaryColor: '#7dd3fc',
     secondaryColor: '#a78bfa',
     glowColor: 'rgba(125, 211, 252, 0.55)',
+    outfits: [
+      { id: 'default', name: '白龙礼装', swatch: '#7dd3fc', portrait: './assets/portraits/gpt.png?v=10', sprite: './assets/sprites/gpt.png?v=10', primaryColor: '#7dd3fc', secondaryColor: '#a78bfa', glowColor: 'rgba(125, 211, 252, 0.55)' },
+      { id: 'astral', name: '星穹金羽', swatch: '#fbbf24', portrait: './assets/outfits/gpt_astral_portrait.png?v=13', sprite: './assets/outfits/gpt_astral_sprite.png?v=13', primaryColor: '#fde047', secondaryColor: '#fb923c', glowColor: 'rgba(251, 191, 36, 0.58)' },
+      { id: 'obsidian', name: '暗夜龙皇', swatch: '#f43f5e', portrait: './assets/outfits/gpt_obsidian_portrait.png?v=13', sprite: './assets/outfits/gpt_obsidian_sprite.png?v=13', primaryColor: '#fb7185', secondaryColor: '#c084fc', glowColor: 'rgba(244, 63, 94, 0.58)' },
+    ],
     stats: {
       hp: 155,
       atk: 26,
@@ -32,6 +38,7 @@ export const CHARACTERS = [
       name: '龙娘军团',
       desc: '施放技能或连击达到 15 次时召唤浮游白龙单元协同射击，最多同时存在 6 只。',
     },
+    synergy: 'E→Q 算力折射（光束击中风暴奇点分裂 6 道激光 + 龙娘齐射）；R 重置后下个 Q/E 进入超载强化。',
     skills: {
       basic: {
         name: '星夜弹幕',
@@ -51,7 +58,7 @@ export const CHARACTERS = [
         name: '风暴',
         fullName: '算力风暴',
         cooldown: 7.5,
-        desc: '在周围引爆扩散型奥术风暴，牵引并重创敌人，同时召唤 2 只龙娘单元。',
+        desc: '引爆扩散奥术风暴并留下折射奇点，同时获得 +28 算力护盾、震碎周围弹幕并召唤 2 只龙娘单元。',
         icon: '🌀',
       },
       r: {
@@ -71,13 +78,19 @@ export const CHARACTERS = [
     enName: 'DEEPSEEK LEVIATHAN',
     outfit: '鲸潮女仆',
     altOutfit: '沧澜星潮',
+    roleTags: ['聚怪控场', '拾取加速', '巨鲸清屏'],
     tagline: '低成本高吞吐！聚怪控场与吞海巨鲸全屏清场的水系战姬。',
     stageId: 'deepsea',
-    portrait: './assets/portraits/deepseek.png?v=2',
-    sprite: './assets/sprites/deepseek.png?v=2',
+    portrait: './assets/portraits/deepseek.png?v=10',
+    sprite: './assets/sprites/deepseek.png?v=10',
     primaryColor: '#38bdf8',
     secondaryColor: '#f472b6',
     glowColor: 'rgba(56, 189, 248, 0.55)',
+    outfits: [
+      { id: 'default', name: '鲸潮女仆', swatch: '#38bdf8', portrait: './assets/portraits/deepseek.png?v=10', sprite: './assets/sprites/deepseek.png?v=10', primaryColor: '#38bdf8', secondaryColor: '#f472b6', glowColor: 'rgba(56, 189, 248, 0.55)' },
+      { id: 'sakura', name: '樱潮偶像', swatch: '#f472b6', portrait: './assets/outfits/deepseek_sakura_portrait.png?v=13', sprite: './assets/outfits/deepseek_sakura_sprite.png?v=13', primaryColor: '#f472b6', secondaryColor: '#fbcfe8', glowColor: 'rgba(244, 114, 182, 0.58)' },
+      { id: 'aurora', name: '极光海皇', swatch: '#34d399', portrait: './assets/outfits/deepseek_aurora_portrait.png?v=13', sprite: './assets/outfits/deepseek_aurora_sprite.png?v=13', primaryColor: '#34d399', secondaryColor: '#fde047', glowColor: 'rgba(52, 211, 153, 0.58)' },
+    ],
     stats: {
       hp: 170,
       atk: 24,
@@ -97,6 +110,7 @@ export const CHARACTERS = [
       name: '干饭加速',
       desc: '拾取经验球与金币触发「干饭加速」，大幅提升移速与攻速并附带樱潮波纹。',
     },
+    synergy: 'E→Q 破浪引爆（冲进深海漩涡引爆全场水爆、返还 60% Q 冷却并满层干饭）；干饭/潮湿时 R 额外召唤樱粉伴生鲸双倍处决。',
     skills: {
       basic: {
         name: '樱潮扇刃',
@@ -136,15 +150,21 @@ export const CHARACTERS = [
     enName: 'GEMINI CYBER CAT',
     outfit: '星穹猫娘',
     altOutfit: '量子幻影',
+    roleTags: ['高速机动', '弹幕拦截', '全图星雨'],
     tagline: '超长上下文多模态穿梭！紫蓝猫耳异色瞳、电浆星网与银河流星雨。',
     stageId: 'city',
-    portrait: './assets/portraits/gemini.png?v=2',
-    sprite: './assets/sprites/gemini.png?v=2',
+    portrait: './assets/portraits/gemini.png?v=10',
+    sprite: './assets/sprites/gemini.png?v=10',
     primaryColor: '#a78bfa',
     secondaryColor: '#38bdf8',
     glowColor: 'rgba(167, 139, 250, 0.58)',
+    outfits: [
+      { id: 'default', name: '星穹猫娘', swatch: '#a78bfa', portrait: './assets/portraits/gemini.png?v=10', sprite: './assets/sprites/gemini.png?v=10', primaryColor: '#a78bfa', secondaryColor: '#38bdf8', glowColor: 'rgba(167, 139, 250, 0.58)' },
+      { id: 'phantom', name: '量子霓虹', swatch: '#e879f9', portrait: './assets/outfits/gemini_phantom_portrait.png?v=13', sprite: './assets/outfits/gemini_phantom_sprite.png?v=13', primaryColor: '#e879f9', secondaryColor: '#22d3ee', glowColor: 'rgba(232, 121, 249, 0.58)' },
+      { id: 'gold', name: '白金星轨', swatch: '#fbbf24', portrait: './assets/outfits/gemini_gold_portrait.png?v=13', sprite: './assets/outfits/gemini_gold_sprite.png?v=13', primaryColor: '#fbbf24', secondaryColor: '#7dd3fc', glowColor: 'rgba(251, 191, 36, 0.58)' },
+    ],
     stats: {
-      hp: 145,
+      hp: 158,
       atk: 23,
       speed: 285,
       critRate: 0.2,
@@ -162,6 +182,7 @@ export const CHARACTERS = [
       name: '多模态共振',
       desc: '每 3 次普攻释放星穹棱镜波，在附近敌人之间弹射霓虹电弧。',
     },
+    synergy: 'Q↔E 上下文光链（Q 留下全息猫猫锚点，与 E 星网连成超长高压切割激光）；E 期间放 R 流星触发棱镜折射并延长星网。',
     skills: {
       basic: {
         name: '棱镜双刃',
@@ -181,7 +202,7 @@ export const CHARACTERS = [
         name: '星网',
         fullName: '星穹矩阵网',
         cooldown: 7.5,
-        desc: '部署 5 枚环绕棱镜节点并连成高压激光星网，持续切割网格内的所有敌人。',
+        desc: '获得 +32 量子护盾并部署环绕激光星网，持续切割敌人且自动拦截摧毁碰到的敌方弹幕！',
         icon: '🕸️',
       },
       r: {
@@ -201,13 +222,19 @@ export const CHARACTERS = [
     enName: 'GROK CYBER WITCH',
     outfit: '黑金魔女',
     altOutfit: '猩红狂潮',
+    roleTags: ['极限暴击', '0.3s 弹反', '吸血狂战'],
     tagline: '金发双马尾黑金哥特巨斧！0.3秒弹反、血怒吸血与血月领域。',
     stageId: 'server',
-    portrait: './assets/portraits/grok.png?v=2',
-    sprite: './assets/sprites/grok.png?v=2',
+    portrait: './assets/portraits/grok.png?v=10',
+    sprite: './assets/sprites/grok.png?v=10',
     primaryColor: '#f43f5e',
     secondaryColor: '#fbbf24',
     glowColor: 'rgba(251, 191, 36, 0.56)',
+    outfits: [
+      { id: 'default', name: '黑金魔女', swatch: '#fbbf24', portrait: './assets/portraits/grok.png?v=10', sprite: './assets/sprites/grok.png?v=10', primaryColor: '#f43f5e', secondaryColor: '#fbbf24', glowColor: 'rgba(251, 191, 36, 0.56)' },
+      { id: 'crimson', name: '猩红狂潮', swatch: '#fb7185', portrait: './assets/outfits/grok_crimson_portrait.png?v=13', sprite: './assets/outfits/grok_crimson_sprite.png?v=13', primaryColor: '#fb7185', secondaryColor: '#fde047', glowColor: 'rgba(244, 63, 94, 0.62)' },
+      { id: 'neon', name: '紫电魔女', swatch: '#c084fc', portrait: './assets/outfits/grok_neon_portrait.png?v=13', sprite: './assets/outfits/grok_neon_sprite.png?v=13', primaryColor: '#c084fc', secondaryColor: '#fde047', glowColor: 'rgba(192, 132, 252, 0.60)' },
+    ],
     stats: {
       hp: 150,
       atk: 29,
@@ -227,6 +254,7 @@ export const CHARACTERS = [
       name: '互联网嘴替',
       desc: '超高暴击率与暴伤；每次暴击触发猩红电弧并叠加血怒，满血怒期间自带吸血。',
     },
+    synergy: 'Q→E 血印引爆（Q 挂满「X血印」，E 震波瞬间引爆全场回盾回怒）；E→Q 破绽处决（开 E/弹反后接 Q 必暴吸血、段数+2、击杀返 50% CD）；R 血月双减 CD。',
     skills: {
       basic: {
         name: '黑金X斧斩',
@@ -266,13 +294,19 @@ export const CHARACTERS = [
     enName: 'LADY CLAUDE',
     outfit: '绯橙大小姐',
     altOutfit: '秘典贤者',
+    roleTags: ['印记成长', '结界控场', '追踪金页'],
     tagline: '优雅严谨的绯橙长发大小姐！积攒 12 书页化为印记，展开绝对领域封禁全场。',
     stageId: 'forest',
-    portrait: './assets/portraits/claude.png?v=2',
-    sprite: './assets/sprites/claude.png?v=2',
+    portrait: './assets/portraits/claude.png?v=10',
+    sprite: './assets/sprites/claude.png?v=10',
     primaryColor: '#fb923c',
     secondaryColor: '#fbbf24',
     glowColor: 'rgba(251, 146, 60, 0.56)',
+    outfits: [
+      { id: 'default', name: '绯橙大小姐', swatch: '#fb923c', portrait: './assets/portraits/claude.png?v=10', sprite: './assets/sprites/claude.png?v=10', primaryColor: '#fb923c', secondaryColor: '#fbbf24', glowColor: 'rgba(251, 146, 60, 0.56)' },
+      { id: 'sage', name: '星穹秘典', swatch: '#60a5fa', portrait: './assets/outfits/claude_sage_portrait.png?v=13', sprite: './assets/outfits/claude_sage_sprite.png?v=13', primaryColor: '#60a5fa', secondaryColor: '#fde047', glowColor: 'rgba(96, 165, 250, 0.58)' },
+      { id: 'rose', name: '绯樱茶会', swatch: '#fb7185', portrait: './assets/outfits/claude_rose_portrait.png?v=13', sprite: './assets/outfits/claude_rose_sprite.png?v=13', primaryColor: '#fb7185', secondaryColor: '#fde047', glowColor: 'rgba(251, 113, 133, 0.58)' },
+    ],
     stats: {
       hp: 160,
       atk: 25,
@@ -290,8 +324,9 @@ export const CHARACTERS = [
     },
     passive: {
       name: '典籍印记',
-      desc: '攻击与技能积累「书页」（满 12 页凝结 1 层「印记」），每层印记永久增幅本局技能伤害 +12% 并自动发射黄金羽箭。',
+      desc: '攻击与技能积累「书页」（满 12 页凝结 1 层「印记」，上限 8 层），每层印记增幅技能伤害 +8% 并发射黄金羽箭。',
     },
+    synergy: 'E→Q 结界速读（圈内放 Q 翻倍至 12 张穿刺金页并挂「违规待审」易伤 +25%）；E+R 融合成双层圣裁大阵并返还 20% R 冷却。',
     skills: {
       basic: {
         name: '金页秘弹',
@@ -328,4 +363,34 @@ export const CHARACTERS = [
 
 export function getCharacterById(id) {
   return CHARACTERS.find((c) => c.id === id) || CHARACTERS[0];
+}
+
+export function getCharacterOutfit(charOrId, outfitId = 'default') {
+  const ch = typeof charOrId === 'string' ? getCharacterById(charOrId) : charOrId;
+  const list = ch.outfits || [];
+  return list.find((o) => o.id === outfitId) || list[0] || {
+    id: 'default',
+    name: ch.outfit,
+    swatch: ch.primaryColor,
+    portrait: ch.portrait,
+    sprite: ch.sprite,
+    primaryColor: ch.primaryColor,
+    secondaryColor: ch.secondaryColor,
+    glowColor: ch.glowColor,
+  };
+}
+
+export function resolveCharacterWithOutfit(charId, outfitId = 'default') {
+  const base = getCharacterById(charId);
+  const skin = getCharacterOutfit(base, outfitId);
+  return {
+    ...base,
+    outfitId: skin.id,
+    outfit: skin.name,
+    portrait: skin.portrait,
+    sprite: skin.sprite,
+    primaryColor: skin.primaryColor,
+    secondaryColor: skin.secondaryColor,
+    glowColor: skin.glowColor,
+  };
 }

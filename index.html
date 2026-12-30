@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>AI娘 算力危机 · AI GIRLS / COMPUTE CRISIS V1.7.0</title>
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=16" />
 </head>
 <body>
   <div id="app">
@@ -125,76 +125,151 @@
         </div>
       </div>
 
-      <!-- ================= TITLE SCREEN ================= -->
+      <!-- ================= TITLE SCREEN (AAA ANIME LOBBY) ================= -->
       <div id="screen-title" class="screen overlay-screen">
         <div class="title-bg">
-          <img src="./assets/title-key-art.png?v=2" alt="AI Girls Key Art" />
+          <img src="./assets/title-key-art.png?v=2" alt="AI Girls Key Art" class="title-bg-img" />
+          <canvas id="title-fx-canvas" width="1280" height="720"></canvas>
           <div class="title-scrim"></div>
         </div>
         <div class="title-content">
+          <!-- Top Utility Bar -->
           <div class="title-top-bar">
-            <span class="version-pill">V1.7.0 · COMPUTE CRISIS</span>
-            <div class="crystal-pill">
-              <span class="crystal-dot">◆</span>
-              <span>算力结晶</span>
-              <strong id="title-crystals">80</strong>
+            <div class="title-top-left">
+              <span class="version-pill"><i class="live-dot"></i>ONLINE // V1.7.0</span>
+              <span class="feature-pill">5 位 AI 战姬 · 54 肉鸽构筑 · 15 套换装</span>
+            </div>
+            <div class="title-top-right">
+              <div class="crystal-pill">
+                <span class="crystal-dot">◆</span>
+                <span>算力结晶</span>
+                <strong id="title-crystals">80</strong>
+              </div>
+              <div class="title-nav-dock">
+                <button class="nav-chip" data-open="shop"><span>💎</span>商店<i id="badge-shop-dot" class="nav-badge hidden"></i></button>
+                <button class="nav-chip" data-open="compendium"><span>📖</span>图鉴</button>
+                <button class="nav-chip" data-open="achievements"><span>🏆</span>成就</button>
+                <button class="nav-chip" data-open="records"><span>📊</span>战绩</button>
+                <button class="nav-chip" data-open="settings"><span>⚙️</span>设置</button>
+                <button class="nav-chip" data-open="guide"><span>📘</span>指南</button>
+              </div>
             </div>
           </div>
 
-          <div class="title-hero">
-            <div class="title-en">AI GIRLS / COMPUTE CRISIS</div>
-            <h1 class="title-cn">AI娘 算力危机</h1>
-            <p class="title-sub">五位 AI 战姬 · 五大算力禁区 · 极速弹幕动作肉鸽</p>
-          </div>
+          <!-- Center clear window so the 5 heroines shine unobstructed! -->
+          <div class="title-spacer"></div>
 
-          <div class="title-menu">
-            <button id="btn-start-select" class="btn-primary-hero">
-              <span>▶ 开始游戏</span>
-              <small>选择角色与算力战区</small>
-            </button>
-            <div class="title-grid-buttons">
-              <button class="btn-menu" data-open="shop"><span>💎</span>结晶商店</button>
-              <button class="btn-menu" data-open="compendium"><span>📖</span>技能图鉴</button>
-              <button class="btn-menu" data-open="achievements"><span>🏆</span>成就</button>
-              <button class="btn-menu" data-open="records"><span>📊</span>战绩</button>
-              <button class="btn-menu" data-open="settings"><span>⚙️</span>设置与打击反馈</button>
-              <button class="btn-menu" data-open="guide"><span>📘</span>指南与出处</button>
+          <!-- Asymmetric Bottom Editorial Dock -->
+          <div class="title-bottom-dock">
+            <div class="title-brand-block">
+              <div class="title-en">AI GIRLS // COMPUTE CRISIS</div>
+              <h1 class="title-cn">AI娘 算力危机</h1>
+              <p class="title-sub">极速弹幕动作肉鸽 · 技能联动连招 · 全屏终极演出</p>
+              <div id="title-career-strip" class="title-career-strip"></div>
+            </div>
+
+            <div class="title-cta-dock">
+              <button id="btn-quick-deploy" class="btn-quick-deploy" title="使用上次编队直接进入战斗">
+                <img id="quick-deploy-avatar" src="./assets/portraits/gpt.png?v=10" alt="quick deploy" />
+                <div class="qd-info">
+                  <span class="qd-kicker">⚡ 快速出击 · 一键开战</span>
+                  <strong id="quick-deploy-label">GPT 白龙娘 · 虚空核心</strong>
+                </div>
+                <span class="qd-arrow">›</span>
+              </button>
+
+              <button id="btn-start-select" class="btn-primary-hero">
+                <div class="cta-shine"></div>
+                <span>▶ 出击编队与换装</span>
+                <small>选择 AI 战姬 · 自由换装 · 切换 5 大战区与难度</small>
+              </button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- ================= CHARACTER & STAGE SELECT ================= -->
-      <div id="screen-select" class="screen modal-screen hidden">
-        <div class="panel-shell wide">
-          <div class="panel-header">
-            <div>
-              <h2>出击编队 · 选择 AI 娘与战区</h2>
-              <p>所有角色均拥有独立机制、被动资源与全屏终极演出大招</p>
+      <!-- ================= FULL-VIEWPORT CHARACTER & STAGE LOBBY ================= -->
+      <div id="screen-select" class="screen select-lobby hidden">
+        <div class="lobby-bg">
+          <img id="lobby-stage-bg" src="./assets/stages/void.png" alt="stage backdrop" />
+          <div id="lobby-theme-glow" class="lobby-theme-glow"></div>
+          <div class="lobby-grid-overlay"></div>
+        </div>
+
+        <div class="lobby-shell">
+          <!-- Slim Lobby Top Bar -->
+          <div class="lobby-topbar">
+            <div class="lobby-topbar-left">
+              <button class="btn-lobby-back" data-back="title">‹ 返回主界面</button>
+              <div class="lobby-heading">
+                <span class="lobby-kicker">SQUAD DEPLOYMENT // 01-05</span>
+                <h2>出击编队 · 选择 AI 战姬与战区</h2>
+              </div>
             </div>
-            <div class="header-right">
+            <div class="lobby-topbar-right">
+              <span class="lobby-kbd-hint">快捷键 <kbd>←</kbd><kbd>→</kbd> 切人 · <kbd>Enter</kbd> 出击</span>
+              <button id="btn-select-shop" class="btn-lobby-shop">💎 结晶商店</button>
               <div class="crystal-pill"><span class="crystal-dot">◆</span><strong id="select-crystals">80</strong></div>
-              <button class="btn-close" data-back="title">返回主界面</button>
             </div>
           </div>
 
-          <div class="select-layout">
-            <div class="select-left">
-              <div class="section-label">01 选择出战 AI 娘</div>
-              <div id="char-roster" class="char-roster"></div>
+          <!-- Main Split Stage -->
+          <div class="lobby-main">
+            <!-- LEFT: Heroine Visual Stage + Live Chibi + Wardrobe + Roster -->
+            <div class="lobby-left">
+              <div id="heroine-stage" class="heroine-stage">
+                <img id="heroine-portrait-lg" class="heroine-portrait-lg" src="./assets/portraits/gpt.png?v=10" alt="heroine" />
+                <div class="heroine-stage-scrim"></div>
 
-              <div class="section-label" style="margin-top: 14px;">02 选择算力战区（5 张主题竞技场）</div>
-              <div id="stage-roster" class="stage-roster"></div>
+                <div class="heroine-top-meta">
+                  <span id="heroine-index-pill" class="heroine-index-pill">NO.01</span>
+                  <div id="heroine-role-tags" class="heroine-role-tags"></div>
+                </div>
+
+                <!-- Live animated chibi sprite preview! -->
+                <div class="chibi-live-box" title="局内实机造型与环绕特效实时预览">
+                  <canvas id="select-preview-canvas" width="170" height="170"></canvas>
+                  <span class="chibi-live-tag">LIVE 实机造型</span>
+                </div>
+
+                <div class="heroine-bottom-meta">
+                  <div id="heroine-en" class="heroine-en">GPT WHITE DRAGON</div>
+                  <div id="heroine-name" class="heroine-name">GPT 白龙娘</div>
+                  <p id="heroine-tagline" class="heroine-tagline"></p>
+                </div>
+              </div>
+
+              <!-- 3-Outfit Wardrobe Dock -->
+              <div id="lobby-wardrobe" class="lobby-wardrobe"></div>
+
+              <!-- 5-Heroine Bottom Roster Strip -->
+              <div id="char-roster" class="char-roster"></div>
             </div>
 
-            <div class="select-right">
-              <div id="char-detail-card" class="char-detail-card"></div>
-              <div class="select-footer-bar">
-                <label class="inline-check">
-                  <input type="checkbox" id="chk-select-auto" />
-                  <span>开局开启自动普攻</span>
-                </label>
-                <button id="btn-launch-run" class="btn-launch">▶ 立即出击</button>
+            <!-- RIGHT: Visual Stats + Interactive Skill/Cards Tabs + Stage Picker + Deploy -->
+            <div class="lobby-right">
+              <div id="char-detail-card" class="lobby-tactical-card"></div>
+
+              <div class="lobby-stage-section">
+                <div class="section-row-head">
+                  <span class="section-label" style="margin:0;">🗺️ 选择算力战区</span>
+                  <span id="stage-boss-preview" class="stage-boss-preview">Boss：算力吞噬者</span>
+                </div>
+                <div id="stage-roster" class="stage-roster"></div>
+              </div>
+
+              <div class="lobby-deploy-panel">
+                <div class="difficulty-row" id="difficulty-row"></div>
+                <div class="select-footer-bar">
+                  <label class="inline-check auto-toggle-chip">
+                    <input type="checkbox" id="chk-select-auto" />
+                    <span>开局自动普攻</span>
+                  </label>
+                  <button id="btn-launch-run" class="btn-launch">
+                    <div class="cta-shine"></div>
+                    <span>▶ 立即出击 DEPLOY</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -210,6 +285,13 @@
             <p id="levelup-sub">LV.2 达成 — 构筑你的专属流派</p>
           </div>
           <div id="upgrade-cards" class="upgrade-cards"></div>
+          <div class="levelup-actions">
+            <button id="btn-reroll-upgrades" class="btn-reroll">
+              🎲 刷新强化 (剩余 <strong id="reroll-count">2</strong> 次) <kbd>R</kbd>
+            </button>
+            <span class="levelup-hotkey-hint">快捷键：<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选卡 · <kbd>R</kbd> 刷新</span>
+          </div>
+          <div id="levelup-build-strip" class="build-strip hidden"></div>
         </div>
       </div>
 
@@ -220,6 +302,7 @@
             <h2>战斗暂停</h2>
             <button id="btn-pause-resume-x" class="btn-close">继续</button>
           </div>
+          <div id="pause-build-strip" class="build-strip compact hidden"></div>
           <div class="pause-actions">
             <button id="btn-pause-resume" class="btn-primary-hero small">▶ 继续战斗</button>
             <button id="btn-pause-settings" class="btn-menu full">⚙️ 打击反馈与按键布局设置</button>
@@ -279,10 +362,11 @@
 
               <div class="toggle-grid">
                 <label class="switch-card"><input id="chk-fb-shake" type="checkbox" /><span>屏幕震动</span></label>
+                <label class="switch-card"><input id="chk-fb-smart" type="checkbox" /><span>智能防晕震</span></label>
                 <label class="switch-card"><input id="chk-fb-nums" type="checkbox" /><span>伤害数字</span></label>
                 <label class="switch-card"><input id="chk-fb-hitstop" type="checkbox" /><span>命中停顿</span></label>
                 <label class="switch-card"><input id="chk-fb-flash" type="checkbox" /><span>命中闪光</span></label>
-                <label class="switch-card"><input id="chk-fb-crit" type="checkbox" /><span>暴击特效</span></label>
+                <label class="switch-card"><input id="chk-fb-crit" type="checkbox" /><span>暴击斩光</span></label>
                 <label class="switch-card"><input id="chk-mirror-hud" type="checkbox" /><span>镜像键位（右摇杆）</span></label>
               </div>
 
@@ -333,6 +417,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js"></script>
+  <script type="module" src="./src/main.js?v=15"></script>
 </body>
 </html>

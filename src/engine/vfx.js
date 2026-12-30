@@ -1,6 +1,7 @@
 export class VFXSystem {
   constructor() {
     this.particles = [];
+    this.hitSparks = [];
     this.rings = [];
     this.beams = [];
     this.lightning = [];
@@ -11,15 +12,21 @@ export class VFXSystem {
     this.whales = [];
     this.galaxies = [];
     this.bloodMoon = null;
+    this.cutIn = null;
     this.screenFlash = { alpha: 0, color: '#ffffff' };
     this.shakeTime = 0;
+    this.shakeDuration = 0.14;
     this.shakeMag = 0;
+    this.shakeAngle = 0;
+    this.shakePhase = 0;
+    this.shakeCooldown = 0;
     this.hitstopTimer = 0;
     this.hitstopCooldown = 0;
   }
 
   reset() {
     this.particles.length = 0;
+    this.hitSparks.length = 0;
     this.rings.length = 0;
     this.beams.length = 0;
     this.lightning.length = 0;
@@ -30,32 +37,75 @@ export class VFXSystem {
     this.whales.length = 0;
     this.galaxies.length = 0;
     this.bloodMoon = null;
+    this.cutIn = null;
     this.screenFlash.alpha = 0;
     this.shakeTime = 0;
+    this.shakeDuration = 0.14;
     this.shakeMag = 0;
+    this.shakeCooldown = 0;
     this.hitstopTimer = 0;
     this.hitstopCooldown = 0;
   }
 
-  triggerFeedback(fb, { heavy = false, crit = false, shake = 5, hitstop = 0.032, vibrateMs = 18 } = {}) {
+  triggerFeedback(fb, { heavy = false, crit = false, shake = 5, hitstop = 0.032, vibrateMs = 18, priority = 'normal' } = {}) {
     if (!fb) return;
     const isHeavyOnly = !!fb.heavyOnly;
-    if (fb.screenShake && (!isHeavyOnly || heavy || crit)) {
-      const mult = (fb.shakeIntensity ?? 70) / 100;
-      const mag = shake * mult * (heavy ? 1.45 : crit ? 1.2 : 0.85);
-      if (mag > this.shakeMag) this.shakeMag = Math.min(26, mag);
-      this.shakeTime = Math.max(this.shakeTime, heavy ? 0.24 : 0.14);
+    const smartLimit = fb.smartShakeLimit !== false;
+    const isEvent = priority === 'event';
+
+    if (fb.screenShake && shake > 0 && (!isHeavyOnly || heavy || isEvent)) {
+      let allowShake = true;
+      if (smartLimit) {
+        if (!isEvent && !heavy) {
+          // Routine rapid crits rely on crisp hit-slash sparks + flash + pop numbers instead of shaking the camera!
+          allowShake = false;
+        } else if (!isEvent && this.shakeCooldown > 0) {
+          allowShake = false;
+        }
+      }
+      if (allowShake) {
+        const mult = (fb.shakeIntensity ?? 55) / 100;
+        const rawMag = shake * mult * (isEvent ? 1.05 : heavy ? 0.92 : 0.65);
+        const cap = smartLimit ? (isEvent ? 10.5 : 5.8) : 18;
+        const mag = Math.min(cap, rawMag);
+        if (mag > 0.35 && (isEvent || mag >= this.shakeMag * 0.85)) {
+          this.shakeMag = mag;
+          this.shakeDuration = isEvent ? 0.18 : 0.11;
+          this.shakeTime = this.shakeDuration;
+          this.shakeAngle = Math.random() * Math.PI * 2;
+          this.shakePhase = 0;
+          if (!isEvent && smartLimit) {
+            this.shakeCooldown = 0.30;
+          }
+        }
+      }
     }
     if (fb.hitstop && heavy && this.hitstopCooldown <= 0) {
-      this.hitstopTimer = Math.max(this.hitstopTimer, Math.min(0.06, hitstop * 1.2));
-      this.hitstopCooldown = 0.38;
+      this.hitstopTimer = Math.max(this.hitstopTimer, Math.min(0.052, hitstop * 1.1));
+      this.hitstopCooldown = 0.42;
     }
-    if (fb.vibration > 0 && navigator.vibrate && (heavy || crit)) {
+    if (fb.vibration > 0 && navigator.vibrate && (isEvent || heavy)) {
       const ms = Math.round(vibrateMs * (fb.vibration / 100));
       if (ms >= 6) {
         try { navigator.vibrate(ms); } catch {}
       }
     }
+  }
+
+  spawnHitSpark(x, y, { color = '#fde047', secondary = '#ffffff', crit = false, heavy = false, angle = null } = {}) {
+    if (this.hitSparks.length >= 44) this.hitSparks.shift();
+    this.hitSparks.push({
+      x,
+      y,
+      color,
+      secondary,
+      angle: angle !== null ? angle : Math.random() * Math.PI,
+      size: heavy ? 30 : crit ? 22 : 14,
+      crit,
+      heavy,
+      t: 0,
+      duration: heavy ? 0.19 : crit ? 0.15 : 0.11,
+    });
   }
 
   flashScreen(color = '#ffffff', alpha = 0.35) {
@@ -137,6 +187,7 @@ export class VFXSystem {
 
   spawnDamageNumber(x, y, amount, { crit = false, heal = false, heavy = false, text = null, color = null, fb = null } = {}) {
     if (fb && !fb.damageNumbers && !text) return;
+    if (this.damageNumbers.length >= 68) this.damageNumbers.shift();
     const scalePct = (fb?.damageFontSize ?? 110) / 100;
     const label = text || (heal ? `+${Math.round(amount)}` : `${Math.round(amount).toLocaleString()}${crit ? '!' : ''}`);
     const baseSize = text ? 18 : crit ? (heavy ? 31 : 25) : 17;
@@ -180,13 +231,32 @@ export class VFXSystem {
     this.bloodMoon = { x, y, t: 0, duration };
   }
 
+  triggerCutIn(char, title, portraitImg) {
+    this.cutIn = {
+      char,
+      title,
+      portraitImg,
+      t: 0,
+      duration: 1.18,
+    };
+  }
+
   update(dt) {
     if (this.hitstopCooldown > 0) {
       this.hitstopCooldown = Math.max(0, this.hitstopCooldown - dt);
     }
+    if (this.shakeCooldown > 0) {
+      this.shakeCooldown = Math.max(0, this.shakeCooldown - dt);
+    }
     if (this.shakeTime > 0) {
       this.shakeTime = Math.max(0, this.shakeTime - dt);
+      this.shakePhase += dt * 52;
       if (this.shakeTime === 0) this.shakeMag = 0;
+    }
+    for (let i = this.hitSparks.length - 1; i >= 0; i--) {
+      const s = this.hitSparks[i];
+      s.t += dt;
+      if (s.t >= s.duration) this.hitSparks.splice(i, 1);
     }
     if (this.screenFlash.alpha > 0) {
       this.screenFlash.alpha = Math.max(0, this.screenFlash.alpha - dt * 1.45);
@@ -278,13 +348,26 @@ export class VFXSystem {
       this.bloodMoon.t += dt;
       if (this.bloodMoon.t >= this.bloodMoon.duration) this.bloodMoon = null;
     }
+    if (this.cutIn) {
+      this.cutIn.t += dt;
+      if (this.cutIn.t >= this.cutIn.duration) this.cutIn = null;
+    }
   }
 
   getShakeOffset() {
     if (this.shakeTime <= 0 || this.shakeMag <= 0) return { x: 0, y: 0 };
-    const decay = Math.min(1, this.shakeTime / 0.14);
+    // Smooth quadratic-damped directional recoil thump (clean punch, zero harsh jitter!)
+    const ratio = Math.min(1, this.shakeTime / Math.max(0.06, this.shakeDuration));
+    const decay = ratio * ratio;
+    const wave = Math.cos(this.shakePhase);
+    const perp = Math.sin(this.shakePhase * 1.45) * 0.42;
     const m = this.shakeMag * decay;
-    return { x: (Math.random() - 0.5) * m * 2, y: (Math.random() - 0.5) * m * 2 };
+    const ca = Math.cos(this.shakeAngle);
+    const sa = Math.sin(this.shakeAngle);
+    return {
+      x: (ca * wave - sa * perp) * m,
+      y: (sa * wave + ca * perp) * m,
+    };
   }
 
   renderGroundEffects(ctx, time) {
@@ -421,6 +504,38 @@ export class VFXSystem {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('减速', 0, 0);
+      } else if (z.kind === 'singularity') {
+        // GPT E Singularity Core (shoot with Q beam to refract 6 lasers!)
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(0, 0, 4, 0, 0, z.radius);
+        g.addColorStop(0, 'rgba(255,255,255,0.92)');
+        g.addColorStop(0.45, 'rgba(167,139,250,0.68)');
+        g.addColorStop(1, 'rgba(125,211,252,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(0, 0, z.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.rotate(time * 2.8);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.2;
+        this.drawRunePolygon(ctx, 0, 0, z.radius * 0.72, 6);
+        ctx.font = 'bold 11px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText('Q 折射', 0, z.radius + 14);
+      } else if (z.kind === 'holo_anchor') {
+        // Gemini Q Holo-Cat Anchor (links with E Starnet!)
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = '#a78bfa';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(0, 0, z.radius, 0, Math.PI * 2); ctx.stroke();
+        ctx.rotate(-time * 3.2);
+        ctx.strokeStyle = '#38bdf8';
+        this.drawRunePolygon(ctx, 0, 0, z.radius * 0.68, 4);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#c4b5fd';
+        ctx.fillText('E 光链', 0, z.radius + 13);
       } else if (z.kind === 'bomb_warn') {
         const progress = 1 - z.life / z.maxLife;
         ctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
@@ -460,7 +575,12 @@ export class VFXSystem {
     }
   }
 
-  renderForegroundEffects(ctx) {
+  renderForegroundEffects(ctx, camX = null, camY = null, viewW = 1280, viewH = 720) {
+    const cull = camX !== null && camY !== null;
+    const minX = cull ? camX - 60 : -1e9;
+    const maxX = cull ? camX + viewW + 60 : 1e9;
+    const minY = cull ? camY - 60 : -1e9;
+    const maxY = cull ? camY + viewH + 60 : 1e9;
     // Expanding shockwave / rune rings
     for (const r of this.rings) {
       const p = r.t / r.duration;
@@ -592,10 +712,11 @@ export class VFXSystem {
       ctx.restore();
     }
 
-    // Particles
+    // Particles (viewport-culled for rock-solid 60 FPS!)
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const p of this.particles) {
+      if (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY) continue;
       const alpha = Math.max(0, p.life / p.maxLife);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = p.color;
@@ -625,6 +746,46 @@ export class VFXSystem {
       }
     }
     ctx.restore();
+
+    // Directional Impact Cross-Slash Sparks (punchy anime hit-feel without shaking the camera!)
+    if (this.hitSparks.length > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const s of this.hitSparks) {
+        if (s.x < minX || s.x > maxX || s.y < minY || s.y > maxY) continue;
+        const p = s.t / s.duration;
+        const alpha = 1 - p;
+        const len = s.size * (0.75 + p * 0.85);
+        const thick = (s.heavy ? 5.2 : s.crit ? 3.8 : 2.6) * (1 - p * 0.6);
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.angle);
+        ctx.globalAlpha = alpha * 0.95;
+
+        // Primary diagonal anime impact slash
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.moveTo(-len, 0); ctx.lineTo(0, -thick); ctx.lineTo(len, 0); ctx.lineTo(0, thick);
+        ctx.closePath();
+        ctx.fill();
+
+        // Secondary cross flare on crits / heavy impacts
+        if (s.crit || s.heavy) {
+          ctx.fillStyle = s.secondary;
+          ctx.beginPath();
+          ctx.moveTo(0, -len * 0.65); ctx.lineTo(thick * 0.72, 0); ctx.lineTo(0, len * 0.65); ctx.lineTo(-thick * 0.72, 0);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // Crisp impact flash core
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, thick * 0.95, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
 
     // Damage numbers
     for (const d of this.damageNumbers) {
@@ -672,6 +833,96 @@ export class VFXSystem {
       ctx.globalAlpha = this.screenFlash.alpha;
       ctx.fillStyle = this.screenFlash.color;
       ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.restore();
+    }
+
+    // Anime Ultimate Portrait Cut-In Banner!
+    if (this.cutIn) {
+      const c = this.cutIn;
+      const p = c.t / c.duration;
+      const slideIn = p < 0.16 ? p / 0.16 : 1;
+      const slideOut = p > 0.78 ? (p - 0.78) / 0.22 : 0;
+      const easeIn = 1 - Math.pow(1 - slideIn, 3);
+      const alpha = (1 - slideOut) * Math.min(1, slideIn * 1.4);
+      const W = ctx.canvas.width;
+      const bandY = 266;
+      const bandH = 112;
+      const offsetX = (1 - easeIn) * -360 + slideOut * 300;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(offsetX, 0);
+
+      // Diagonal energy slash band across unobstructed center viewport
+      const grad = ctx.createLinearGradient(140, bandY, W * 0.88, bandY);
+      grad.addColorStop(0, 'rgba(6, 10, 26, 0)');
+      grad.addColorStop(0.08, 'rgba(6, 10, 26, 0.94)');
+      grad.addColorStop(0.5, c.char.primaryColor + 'cc');
+      grad.addColorStop(0.86, c.char.secondaryColor + '55');
+      grad.addColorStop(1, 'rgba(6, 10, 26, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(150, bandY);
+      ctx.lineTo(W * 0.88, bandY - 14);
+      ctx.lineTo(W * 0.83, bandY + bandH - 14);
+      ctx.lineTo(132, bandY + bandH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Crisp neon border rails
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(150, bandY); ctx.lineTo(W * 0.88, bandY - 14);
+      ctx.moveTo(132, bandY + bandH); ctx.lineTo(W * 0.83, bandY + bandH - 14);
+      ctx.stroke();
+
+      // Speed lines
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 6; i++) {
+        const ly = bandY + 14 + i * 17;
+        const lx = ((c.t * 900 + i * 130) % 540) + 260;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly); ctx.lineTo(lx + 110, ly - 2);
+        ctx.stroke();
+      }
+
+      // Character portrait framed in glowing parallelogram (clear of HUD & minimap!)
+      if (c.portraitImg) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(188, bandY - 14);
+        ctx.lineTo(322, bandY - 16);
+        ctx.lineTo(304, bandY + bandH + 10);
+        ctx.lineTo(170, bandY + bandH + 12);
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(c.portraitImg, 164, bandY - 22, 166, 166);
+        ctx.restore();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(188, bandY - 14);
+        ctx.lineTo(322, bandY - 16);
+        ctx.lineTo(304, bandY + bandH + 10);
+        ctx.lineTo(170, bandY + bandH + 12);
+        ctx.closePath();
+        ctx.stroke();
+      }
+
+      // Ultimate label text
+      ctx.font = '900 13px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(`ULTIMATE OVERDRIVE // ${c.char.enName}`, 342, bandY + 34);
+
+      ctx.font = '900 32px "Microsoft YaHei", sans-serif';
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 6;
+      ctx.strokeText(c.title, 342, bandY + 76);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(c.title, 342, bandY + 76);
+
       ctx.restore();
     }
   }

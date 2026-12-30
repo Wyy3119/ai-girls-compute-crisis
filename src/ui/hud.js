@@ -65,8 +65,9 @@ export class HudController {
     const p = game.player;
     if (!p) return;
 
-    if (this._lastCharId !== p.char.id) {
-      this._lastCharId = p.char.id;
+    const charKey = `${p.char.id}:${p.char.outfitId || 'default'}`;
+    if (this._lastCharId !== charKey) {
+      this._lastCharId = charKey;
       this.el.avatar.src = p.char.portrait;
       this.el.resLabel.textContent = p.char.resource.name;
       this.el.lblQ.textContent = p.char.skills.q.name;
@@ -102,9 +103,13 @@ export class HudController {
     // Active buffs
     const chips = [];
     if (p.shrineBuffTimer > 0) chips.push(`<span class="buff-chip gold">超频祭坛 ${p.shrineBuffTimer.toFixed(1)}s</span>`);
+    if (p.gptOverloadTimer > 0) chips.push(`<span class="buff-chip gold">Token超载 ${p.gptOverloadTimer.toFixed(1)}s</span>`);
+    if (p.grokCounterWindow > 0) chips.push(`<span class="buff-chip gold">反击锋芒·接Q必暴 ${p.grokCounterWindow.toFixed(1)}s</span>`);
+    if (p.gemHasteTimer > 0) chips.push(`<span class="buff-chip">量子猫步 ${p.gemHasteTimer.toFixed(1)}s</span>`);
     if (p.feastTimer > 0) chips.push(`<span class="buff-chip">干饭加速 ${p.feastTimer.toFixed(1)}s</span>`);
     if (p.bloodMoonTimer > 0) chips.push(`<span class="buff-chip crimson">血月降临 ${p.bloodMoonTimer.toFixed(1)}s</span>`);
     if (p.starnetTimer > 0) chips.push(`<span class="buff-chip">星网展开 ${p.starnetTimer.toFixed(1)}s</span>`);
+    if (p.berserkLevel > 0 && p.hp / p.maxHp < 0.72) chips.push(`<span class="buff-chip crimson">背水超频 +${Math.round((1 - p.hp / p.maxHp) * 70 * p.berserkLevel)}%</span>`);
     if (game.drones.length > 0) chips.push(`<span class="buff-chip gold">龙娘军团 ×${game.drones.length}</span>`);
     if (p.revivesLeft > 0) chips.push(`<span class="buff-chip gold">重置复活 ×${p.revivesLeft}</span>`);
     this.el.buffs.innerHTML = chips.join('');
@@ -144,20 +149,52 @@ export class HudController {
       this.el.comboBox.classList.add('hidden');
     }
 
-    // Skill cooldown masks
-    this.updateCd(this.el.btnQ, this.el.cdQ, p.cooldowns.q);
-    this.updateCd(this.el.btnE, this.el.cdE, p.cooldowns.e);
-    this.updateCd(this.el.btnR, this.el.cdR, p.cooldowns.r);
-    this.updateCd(this.el.btnDash, this.el.cdDash, p.dashCd);
+    // Skill cooldown masks & Live Synergy Combo-Ready Glow!
+    const comboFlags = this.computeComboReady(game);
+    this.updateCd(this.el.btnQ, this.el.cdQ, p.cooldowns.q, comboFlags.q);
+    this.updateCd(this.el.btnE, this.el.cdE, p.cooldowns.e, comboFlags.e);
+    this.updateCd(this.el.btnR, this.el.cdR, p.cooldowns.r, comboFlags.r);
+    this.updateCd(this.el.btnDash, this.el.cdDash, p.dashCd, false);
   }
 
-  updateCd(btn, cdEl, val) {
-    if (val > 0.05) {
+  computeComboReady(game) {
+    const p = game.player;
+    const cid = p.char.id;
+    const zones = game.vfx.zones;
+    let q = false, e = false, r = false;
+    if (cid === 'gpt') {
+      const hasCore = zones.some((z) => z.kind === 'singularity');
+      const ov = (p.gptOverloadTimer || 0) > 0;
+      q = hasCore || ov;
+      e = ov;
+    } else if (cid === 'deepseek') {
+      q = zones.some((z) => z.kind === 'whirlpool');
+      r = (p.feastTimer || 0) > 0;
+    } else if (cid === 'gemini') {
+      e = zones.some((z) => z.kind === 'holo_anchor');
+      q = p.starnetTimer > 0;
+      r = p.starnetTimer > 0;
+    } else if (cid === 'grok') {
+      q = (p.grokCounterWindow || 0) > 0 || p.parryTimer > 0;
+      e = game.enemies.some((en) => en.hp > 0 && (en.bloodMarkTimer || 0) > 0);
+    } else if (cid === 'claude') {
+      const sanc = zones.find((z) => z.kind === 'sanctuary');
+      q = !!(sanc && Math.hypot(p.x - sanc.x, p.y - sanc.y) <= sanc.radius + 35);
+      r = !!sanc || (p.claudeSeals || 0) >= 2;
+    }
+    return { q, e, r };
+  }
+
+  updateCd(btn, cdEl, val, comboReady = false) {
+    const ready = val <= 0.05;
+    if (!ready) {
       btn.classList.add('on-cd');
+      btn.classList.remove('combo-ready');
       cdEl.classList.remove('hidden');
       cdEl.textContent = val.toFixed(1);
     } else {
       btn.classList.remove('on-cd');
+      btn.classList.toggle('combo-ready', !!comboReady);
       cdEl.classList.add('hidden');
     }
   }

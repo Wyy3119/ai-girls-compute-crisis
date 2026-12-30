@@ -1,4 +1,4 @@
-import { CHARACTERS } from '../data/characters.js';
+import { CHARACTERS } from '../data/characters.js?v=15';
 import { STAGES } from '../data/stages.js';
 
 export class AssetStore {
@@ -26,6 +26,10 @@ export class AssetStore {
     for (const ch of CHARACTERS) {
       tasks.push(this.loadImage(`portrait:${ch.id}`, ch.portrait));
       tasks.push(this.loadImage(`sprite:${ch.id}`, ch.sprite));
+      for (const o of ch.outfits || []) {
+        tasks.push(this.loadImage(`portrait:${ch.id}:${o.id}`, o.portrait));
+        tasks.push(this.loadImage(`sprite:${ch.id}:${o.id}`, o.sprite));
+      }
     }
     for (const st of STAGES) {
       tasks.push(this.loadImage(`stage:${st.id}`, st.bg));

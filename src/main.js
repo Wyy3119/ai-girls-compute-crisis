@@ -1,10 +1,10 @@
-import { SaveManager } from './engine/storage.js';
+import { SaveManager } from './engine/storage.js?v=13';
 import { SoundEngine } from './engine/audio.js';
-import { AssetStore } from './engine/assets.js';
-import { InputController } from './engine/input.js';
-import { GameEngine } from './engine/game.js';
-import { HudController } from './ui/hud.js';
-import { ScreenManager } from './ui/screens.js';
+import { AssetStore } from './engine/assets.js?v=15';
+import { InputController } from './engine/input.js?v=10';
+import { GameEngine } from './engine/game.js?v=15';
+import { HudController } from './ui/hud.js?v=13';
+import { ScreenManager } from './ui/screens.js?v=15';
 
 async function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -18,6 +18,9 @@ async function bootstrap() {
 
   const input = new InputController(canvas, {
     isPlaying: () => game && game.state === 'playing',
+    isLevelUp: () => game && game.state === 'levelup',
+    onPickUpgrade: (idx) => screens && screens.selectLevelUpChoice(idx),
+    onRerollUpgrade: () => screens && screens.rerollLevelUpChoices(),
     onSkill: (slot) => game && game.triggerSkill(slot),
     onDash: () => game && game.triggerDash(),
     onToggleAuto: () => {
