@@ -232,7 +232,7 @@ export class GameEngine {
       claudeMobileSanc: false,
       claudeSealAuto: 0,
       upgradeStacks: {},
-      netInput: { mx: 0, my: 0, aim: 0, fire: false, auto: false },
+      netInput: { mx: 0, my: 0, aim: 0, fire: false, auto: true },
       walkPhase: 0,
       anim: {
         moving: false,

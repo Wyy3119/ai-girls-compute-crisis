@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, FEEDBACK_PRESETS, SHOP_UPGRADES } from '../data/meta.js?v=20';
+import { ACHIEVEMENTS, FEEDBACK_PRESETS, SHOP_UPGRADES } from '../data/meta.js?v=21';
 
 const SAVE_KEY = 'ai_girls_compute_crisis_save_v170';
 
@@ -15,14 +15,14 @@ const DEFAULT_SAVE = {
   selectedOutfits: {},
   nickname: '',
   settings: {
-    autoAttack: false,
+    autoAttack: true,
     mirrorHud: false,
     bgmVolume: 42,
     sfxVolume: 72,
     feedbackPreset: 'standard',
     feedback: { ...FEEDBACK_PRESETS.standard },
   },
-  _manualDefaultV1: true,
+  _autoDefaultV2: true,
   stats: {
     totalKills: 0,
     totalRuns: 0,
@@ -64,10 +64,12 @@ export class SaveManager {
           ...(parsed.stats || {}),
         },
       };
-      // One-time migration for players upgrading from dev build: switch default to manual attack
-      if (!parsed._manualDefaultV1) {
-        merged.settings.autoAttack = false;
-        merged._manualDefaultV1 = true;
+      // One-time migration: restore auto-attack default ON & standard built-in feedback tuning
+      if (!parsed._autoDefaultV2) {
+        merged.settings.autoAttack = true;
+        merged.settings.feedbackPreset = 'standard';
+        merged.settings.feedback = { ...FEEDBACK_PRESETS.standard };
+        merged._autoDefaultV2 = true;
         try { localStorage.setItem(SAVE_KEY, JSON.stringify(merged)); } catch {}
       }
       return merged;

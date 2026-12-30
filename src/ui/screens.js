@@ -1,7 +1,7 @@
 import { CHARACTERS, getCharacterById, getCharacterOutfit } from '../data/characters.js?v=15';
 import { STAGES, getStageById } from '../data/stages.js?v=19';
 import { UPGRADES, RARITY_META, rollUpgradeChoices } from '../data/upgrades.js?v=10';
-import { ACHIEVEMENTS, FEEDBACK_PRESETS, GUIDE_SECTIONS, SHOP_UPGRADES } from '../data/meta.js?v=20';
+import { ACHIEVEMENTS, FEEDBACK_PRESETS, GUIDE_SECTIONS, SHOP_UPGRADES } from '../data/meta.js?v=21';
 
 export class ScreenManager {
   constructor({ save, audio, assets, game, hud, coop = null }) {
@@ -968,40 +968,17 @@ export class ScreenManager {
 
   renderSettingsValues() {
     const s = this.save.data.settings;
-    const fb = s.feedback;
-
-    const presetBox = document.getElementById('fb-presets');
-    presetBox.innerHTML = Object.entries(FEEDBACK_PRESETS).map(([k, v]) => `
-      <button class="preset-btn ${s.feedbackPreset === k ? 'active' : ''}" data-preset="${k}">${v.label}</button>
-    `).join('');
-    presetBox.querySelectorAll('.preset-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.audio.playUiClick();
-        this.save.applyFeedbackPreset(btn.dataset.preset);
-        this.renderSettingsValues();
-      });
-    });
-
     const setRange = (id, valId, val) => {
       const el = document.getElementById(id);
       const ve = document.getElementById(valId);
       if (el) el.value = val;
       if (ve) ve.textContent = `${val}%`;
     };
-    setRange('rng-shake', 'val-shake', fb.shakeIntensity);
-    setRange('rng-font', 'val-font', fb.damageFontSize);
-    setRange('rng-vib', 'val-vib', fb.vibration);
     setRange('rng-bgm', 'val-bgm', s.bgmVolume);
     setRange('rng-sfx', 'val-sfx', s.sfxVolume);
 
     const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
     setChk('chk-auto-attack', s.autoAttack);
-    setChk('chk-fb-shake', fb.screenShake);
-    setChk('chk-fb-smart', fb.smartShakeLimit !== false);
-    setChk('chk-fb-nums', fb.damageNumbers);
-    setChk('chk-fb-hitstop', fb.hitstop);
-    setChk('chk-fb-flash', fb.hitFlash);
-    setChk('chk-fb-crit', fb.critVfx);
     setChk('chk-mirror-hud', s.mirrorHud);
   }
 
@@ -1337,16 +1314,16 @@ export class ScreenManager {
 
     // Settings controls
     const bindRange = (id, valId, cb) => {
-      document.getElementById(id).addEventListener('input', (e) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', (e) => {
         const v = Number(e.target.value);
-        document.getElementById(valId).textContent = `${v}%`;
+        const ve = document.getElementById(valId);
+        if (ve) ve.textContent = `${v}%`;
         cb(v);
         this.save.save();
       });
     };
-    bindRange('rng-shake', 'val-shake', (v) => { this.save.data.settings.feedback.shakeIntensity = v; });
-    bindRange('rng-font', 'val-font', (v) => { this.save.data.settings.feedback.damageFontSize = v; });
-    bindRange('rng-vib', 'val-vib', (v) => { this.save.data.settings.feedback.vibration = v; });
     bindRange('rng-bgm', 'val-bgm', (v) => { this.save.data.settings.bgmVolume = v; });
     bindRange('rng-sfx', 'val-sfx', (v) => { this.save.data.settings.sfxVolume = v; });
 
@@ -1362,12 +1339,6 @@ export class ScreenManager {
       this.save.data.settings.autoAttack = v;
       this.hud.syncLayout(this.save.data.settings);
     });
-    bindChk('chk-fb-shake', (v) => { this.save.data.settings.feedback.screenShake = v; });
-    bindChk('chk-fb-smart', (v) => { this.save.data.settings.feedback.smartShakeLimit = v; });
-    bindChk('chk-fb-nums', (v) => { this.save.data.settings.feedback.damageNumbers = v; });
-    bindChk('chk-fb-hitstop', (v) => { this.save.data.settings.feedback.hitstop = v; });
-    bindChk('chk-fb-flash', (v) => { this.save.data.settings.feedback.hitFlash = v; });
-    bindChk('chk-fb-crit', (v) => { this.save.data.settings.feedback.critVfx = v; });
     bindChk('chk-mirror-hud', (v) => {
       this.save.data.settings.mirrorHud = v;
       this.hud.syncLayout(this.save.data.settings);

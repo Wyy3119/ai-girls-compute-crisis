@@ -331,17 +331,17 @@
 
       <!-- ================= SETTINGS MODAL ================= -->
       <div id="modal-settings" class="screen modal-screen hidden">
-        <div class="panel-shell medium">
+        <div class="panel-shell compact">
           <div class="panel-header">
             <div>
               <h2>⚙️ 游戏设置</h2>
-              <p>调整音量、操作方式、打击手感与双端键位布局</p>
+              <p>调整背景音乐、音效音量与操作习惯</p>
             </div>
             <button id="btn-settings-close" class="btn-close">完成</button>
           </div>
 
           <div class="settings-single">
-            <div class="section-label">音量控制</div>
+            <div class="section-label">声音设置</div>
             <div class="audio-sliders">
               <div class="slider-group">
                 <div class="slider-head"><span>音乐 BGM</span><strong id="val-bgm">42%</strong></div>
@@ -353,34 +353,10 @@
               </div>
             </div>
 
-            <div class="section-label" style="margin-top: 8px;">打击感预设</div>
-            <div id="fb-presets" class="preset-row"></div>
-
-            <div class="audio-sliders">
-              <div class="slider-group">
-                <div class="slider-head"><span>震屏强度</span><strong id="val-shake">55%</strong></div>
-                <input id="rng-shake" type="range" min="0" max="120" value="55" />
-              </div>
-              <div class="slider-group">
-                <div class="slider-head"><span>伤害字号</span><strong id="val-font">110%</strong></div>
-                <input id="rng-font" type="range" min="75" max="150" value="110" />
-              </div>
-            </div>
-            <div class="slider-group">
-              <div class="slider-head"><span>手机振动</span><strong id="val-vib">40%</strong></div>
-              <input id="rng-vib" type="range" min="0" max="100" value="40" />
-            </div>
-
-            <div class="section-label" style="margin-top: 8px;">战斗与操作选项</div>
+            <div class="section-label" style="margin-top: 8px;">操作选项</div>
             <div class="toggle-grid">
-              <label class="switch-card"><input id="chk-auto-attack" type="checkbox" /><span>辅助自动普攻</span></label>
+              <label class="switch-card"><input id="chk-auto-attack" type="checkbox" checked /><span>自动普攻</span></label>
               <label class="switch-card"><input id="chk-mirror-hud" type="checkbox" /><span>镜像键位（右摇杆）</span></label>
-              <label class="switch-card"><input id="chk-fb-smart" type="checkbox" /><span>智能防晕震</span></label>
-              <label class="switch-card"><input id="chk-fb-shake" type="checkbox" /><span>屏幕震动</span></label>
-              <label class="switch-card"><input id="chk-fb-nums" type="checkbox" /><span>伤害数字</span></label>
-              <label class="switch-card"><input id="chk-fb-hitstop" type="checkbox" /><span>命中停顿</span></label>
-              <label class="switch-card"><input id="chk-fb-flash" type="checkbox" /><span>命中闪光</span></label>
-              <label class="switch-card"><input id="chk-fb-crit" type="checkbox" /><span>暴击斩光</span></label>
             </div>
           </div>
         </div>
@@ -486,6 +462,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20"></script>
+  <script type="module" src="./src/main.js?v=21"></script>
 </body>
 </html>
