@@ -177,4 +177,11 @@ export const GUIDE_SECTIONS = [
       '05 Claude 克劳德大小姐：攒 12 书页凝结印记无限叠伤，茶会结界 + 绝对领域清弹幕控场。',
     ],
   },
+  {
+    title: '二次元角色设定与日语配音鸣谢',
+    items: [
+      'AI 娘基础形象设计参考自 @ZipZipPipe 开源同人设定（遵循 CC BY-NC-SA 4.0 协议）。',
+      '日语角色配音由 VOICEVOX 合成：GPT 白龙娘（VOICEVOX:九州そら）、DeepSeek 大肥鱼（VOICEVOX:雨晴はう）、Gemini 安卓猫（VOICEVOX:猫使ビィ）、Grok 赛博魔丸（VOICEVOX:満別花丸）、Claude 大小姐（VOICEVOX:四国めたん）、战斗播报（VOICEVOX:Voidoll CV:丹下桜）。',
+    ],
+  },
 ];
