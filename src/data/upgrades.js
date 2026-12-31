@@ -852,3 +852,162 @@ export function rollUpgradeChoices(player, count = 3, opts = {}) {
   }
   return picked;
 }
+
+// ===================== 禁忌黑市遗物 & 风险契约池（Brotato / Hades 风格） =====================
+export const BLACK_MARKET_POOL = [
+  {
+    id: 'bm_glass_cannon',
+    name: '禁忌契约 · 玻璃大炮',
+    icon: '😈',
+    cursed: true,
+    costGold: 0,
+    hpCostPct: 0.35,
+    costLabel: '🩸 献祭 35% 生命上限',
+    tag: '禁忌契约',
+    desc: '【高风险巨回报】最大生命 -35%，但所有伤害永久 +65%、暴击率 +20%！',
+    apply: (p) => {
+      p.maxHp = Math.max(60, Math.round(p.maxHp * 0.65));
+      p.hp = Math.min(p.hp, p.maxHp);
+      p.atkMult += 0.65;
+      p.critRate = Math.min(0.95, p.critRate + 0.20);
+    },
+  },
+  {
+    id: 'bm_blood_box',
+    name: '血之献祭 · 恶魔盲盒',
+    icon: '🩸',
+    cursed: true,
+    costGold: 0,
+    hpCostPct: 0.32,
+    costLabel: '🩸 扣除 32% 当前生命',
+    tag: '禁忌契约',
+    desc: '以鲜血换取命运：立刻获得 1 次高阶/超武 3 选 1 强化，且本局攻击 +22%！',
+    openUpgrade: true,
+    apply: (p) => {
+      p.hp = Math.max(15, Math.round(p.hp * 0.68));
+      p.atkMult += 0.22;
+    },
+  },
+  {
+    id: 'bm_prism_split',
+    name: '弹幕裂变棱镜',
+    icon: '🔱',
+    costGold: 55,
+    costLabel: '🪙 55 金币',
+    tag: '流派质变',
+    desc: '所有普攻弹道额外 +2 发、穿透 +2，瞬间化身满屏弹幕炮台！',
+    apply: (p) => {
+      p.extraProjectiles += 2;
+      p.pierce += 2;
+    },
+  },
+  {
+    id: 'bm_zero_cd',
+    name: '零冷却超频核心',
+    icon: '⚡',
+    costGold: 50,
+    costLabel: '🪙 50 金币',
+    tag: '技能狂潮',
+    desc: 'Q / E 技能冷却缩减 +32%，闪避冷却 -25%，连招无缝倾泻！',
+    apply: (p) => {
+      p.cdr = Math.min(0.68, p.cdr + 0.32);
+      p.dashCdMult = Math.max(0.45, p.dashCdMult * 0.75);
+    },
+  },
+  {
+    id: 'bm_shield_breaker',
+    name: '弑神破盾器',
+    icon: '💥',
+    costGold: 45,
+    costLabel: '🪙 45 金币',
+    tag: 'Boss克星',
+    desc: '对 Boss 算力护盾伤害 ×2.2，对 Boss 与精英最终伤害 +35%！',
+    apply: (p) => {
+      p.bossShieldMult = (p.bossShieldMult || 1) * 2.2;
+      p.bossDmgMult += 0.35;
+    },
+  },
+  {
+    id: 'bm_undying_totem',
+    name: '量子不死图腾',
+    icon: '🛡️',
+    costGold: 65,
+    costLabel: '🪙 65 金币',
+    tag: '绝境保命',
+    desc: '立刻获得 +1 次免死复活机会（触发时满血重启并清空全场弹幕）并 +50 护盾！',
+    apply: (p) => {
+      p.revivesLeft = (p.revivesLeft || 0) + 1;
+      p.shield = Math.min(p.maxShield + 120, p.shield + 50);
+    },
+  },
+  {
+    id: 'bm_ult_battery',
+    name: '终极充能电池',
+    icon: '🌌',
+    costGold: 50,
+    costLabel: '🪙 50 金币',
+    tag: '大招爆发',
+    desc: '立即刷新大招 R 冷却，大招冷却 -35%，且每次开大后 5 秒伤害 +35%！',
+    apply: (p) => {
+      p.cooldowns.r = 0;
+      p.ultCdrBonus = Math.min(0.45, (p.ultCdrBonus || 0) + 0.35);
+      p.ultAmpRelic = true;
+    },
+  },
+  {
+    id: 'bm_greed_engine',
+    name: '贪婪磁暴引擎',
+    icon: '🧲',
+    costGold: 35,
+    costLabel: '🪙 35 金币',
+    tag: '滚雪球',
+    desc: '金币与经验获取 +60%，拾取范围翻倍，滚雪球发育起飞！',
+    apply: (p) => {
+      p.greedMult = (p.greedMult || 1) + 0.60;
+      p.pickupRange = Math.min(540, p.pickupRange * 2.0);
+    },
+  },
+  {
+    id: 'bm_berserk_vamp',
+    name: '狂战嗜血芯片',
+    icon: '🔥',
+    costGold: 45,
+    costLabel: '🪙 45 金币',
+    tag: '续航狂战',
+    desc: '每次击杀回复 3 生命，且攻速 +25%、暴击伤害 +40%！',
+    apply: (p) => {
+      p.killHeal = (p.killHeal || 0) + 3;
+      p.attackRateMult += 0.25;
+      p.critDmg += 0.40;
+    },
+  },
+  {
+    id: 'bm_evo_catalyst',
+    name: '超武催化剂',
+    icon: '🌟',
+    costGold: 60,
+    costLabel: '🪙 60 金币',
+    tag: '必出高阶',
+    desc: '立刻触发 1 次保底高阶/超武强化 3 选 1，同时附赠 +2 次刷新次数！',
+    openUpgrade: true,
+    apply: (p) => {
+      p.rerolls = (p.rerolls || 0) + 2;
+    },
+  },
+];
+
+export function rollBlackMarketStock(excludeIds = new Set(), count = 4) {
+  const cursed = BLACK_MARKET_POOL.filter((x) => x.cursed && !excludeIds.has(x.id));
+  const relics = BLACK_MARKET_POOL.filter((x) => !x.cursed && !excludeIds.has(x.id));
+  const pick = [];
+  // Always guarantee 1 thrilling 0-Gold Cursed Blood Pact so even broke players face an exciting gamble!
+  if (cursed.length > 0) {
+    pick.push(cursed[Math.floor(Math.random() * cursed.length)]);
+  }
+  const shuffled = [...relics].sort(() => Math.random() - 0.5);
+  for (const r of shuffled) {
+    if (pick.length >= count) break;
+    pick.push(r);
+  }
+  return pick.map((item) => ({ ...item, sold: false }));
+}

@@ -1,5 +1,5 @@
 import { CHARACTERS } from '../data/characters.js?v=15';
-import { STAGES } from '../data/stages.js?v=22';
+import { STAGES } from '../data/stages.js?v=24';
 
 export class AssetStore {
   constructor() {

@@ -1,10 +1,10 @@
 import { getCharacterById, resolveCharacterWithOutfit } from '../data/characters.js?v=15';
-import { getStageById } from '../data/stages.js?v=22';
-import { UPGRADES, rollUpgradeChoices } from '../data/upgrades.js?v=22';
-import { VFXSystem } from './vfx.js?v=22';
-import { fireBasicAttack, castSkill, grantClaudePages } from './skills.js?v=22';
-import { createEnemy, createBoss, updateEnemyAI, renderEnemy } from './enemies.js?v=22';
-import { WorldMap } from './world.js?v=22';
+import { getStageById } from '../data/stages.js?v=24';
+import { UPGRADES, rollUpgradeChoices, rollBlackMarketStock } from '../data/upgrades.js?v=24';
+import { VFXSystem } from './vfx.js?v=24';
+import { fireBasicAttack, castSkill, grantClaudePages } from './skills.js?v=24';
+import { createEnemy, createBoss, updateEnemyAI, renderEnemy } from './enemies.js?v=24';
+import { WorldMap } from './world.js?v=24';
 
 const VOICE_LINES = {
   gpt: {
@@ -115,6 +115,9 @@ export class GameEngine {
     this.maxClaudeSeals = 0;
     this.victoryShown = false;
     this.endlessMode = false;
+    this.bossArena = { active: false, x: 1600, y: 1600, radius: 485, targetRadius: 485, color: '#f43f5e' };
+    this.slowMoTimer = 0;
+    this._boughtRelics = new Set();
 
     // Co-op multiplayer state
     this.coop = null;
@@ -293,6 +296,14 @@ export class GameEngine {
       bubble: null,
       _lastBarkAt: 0,
       reconnecting: false,
+      bossShieldMult: 1,
+      ultCdrBonus: 0,
+      ultAmpRelic: false,
+      ultAmpTimer: 0,
+      greedMult: 1,
+      killHeal: 0,
+      dodgeCritTimer: 0,
+      perfectDodgeUsedThisDash: false,
       upgradeStacks: {},
       netInput: { mx: 0, my: 0, aim: 0, fire: false, auto: true },
       walkPhase: 0,
@@ -437,6 +448,9 @@ export class GameEngine {
     this.maxClaudeSeals = 0;
     this.victoryShown = false;
     this.endlessMode = false;
+    this.bossArena = { active: false, x: 1600, y: 1600, radius: 485, targetRadius: 485, color: this.stage.boss?.color || '#f43f5e' };
+    this.slowMoTimer = 0;
+    this._boughtRelics = new Set();
 
     this.setSkillShowcase(this.char.passive.name, this.char.outfit);
 
@@ -532,6 +546,9 @@ export class GameEngine {
           } else if (this.vfx.hitstopTimer > 0 && this.netMode === 'solo') {
             this.vfx.hitstopTimer = Math.max(0, this.vfx.hitstopTimer - rawDt);
             this.vfx.update(rawDt * 0.25);
+          } else if (this.slowMoTimer > 0 && this.netMode === 'solo') {
+            this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDt);
+            this.update(rawDt * 0.30);
           } else {
             this.update(rawDt);
           }
@@ -583,7 +600,21 @@ export class GameEngine {
     if (!pool || pool.length === 0) return;
     p._lastBarkAt = now;
     const line = pool[Math.floor(Math.random() * pool.length)];
-    this.showSpeechBubble(p, line, p.char?.primaryColor || '#7dd3fc', 2.4, false);
+    this.showSpeechBubble(p, line, p.char?.primaryColor || '#7dd3fc', 2.6, false);
+
+    if (p === this.player) {
+      const voiceMap = {
+        ult: 'ult',
+        boss: 'boss',
+        shield_break: 'break',
+        evo: 'evo',
+        boss_kill: 'kill',
+      };
+      const suffix = voiceMap[eventKey];
+      if (suffix) {
+        this.audio.playVoice?.(`${p.char.id}_${suffix}`, { priority: force });
+      }
+    }
   }
 
   sendCoopEmote(icon, text) {
@@ -598,46 +629,64 @@ export class GameEngine {
     }
   }
 
+  rollMerchantStock() {
+    return rollBlackMarketStock(this._boughtRelics || new Set(), 4);
+  }
+
+  rerollBlackMarket() {
+    const m = this.world?.merchant;
+    if (!m) return { ok: false, msg: '黑市商人已离开' };
+    const cost = m.rerollCost || 15;
+    if (this.gold < cost) return { ok: false, msg: `金币不足（刷新需要 ${cost} 金币）` };
+    this.gold -= cost;
+    m.rerollCost = Math.min(45, cost + 5);
+    m.stock = this.rollMerchantStock();
+    this.audio.playUiClick();
+    return { ok: true, msg: '已刷新一批全新禁忌遗物！' };
+  }
+
+  buyBlackMarketHeal() {
+    const p = this.player;
+    const m = this.world?.merchant;
+    if (!p || !m) return { ok: false, msg: '黑市商人已离开' };
+    const cost = 20;
+    if (this.gold < cost) return { ok: false, msg: `金币不足（需要 ${cost} 金币）` };
+    this.gold -= cost;
+    const healAmt = Math.max(1, Math.round(p.maxHp - p.hp));
+    p.hp = p.maxHp;
+    p.shield = Math.min(p.maxShield + 100, p.shield + 50);
+    this.audio.playPickup(true);
+    this.vfx.spawnDamageNumber(p.x, p.y - 30, healAmt, { heal: true, fb: this.feedback });
+    this.vfx.spawnRing(p.x, p.y, { startR: 16, endR: 145, color: '#34d399', duration: 0.45 });
+    return { ok: true, msg: '生命全满 + 获得 50 护盾！' };
+  }
+
   buyBlackMarketItem(itemId) {
     const p = this.player;
     const m = this.world?.merchant;
     if (!p || !m) return { ok: false, msg: '黑市商人已离开' };
-    const catalog = {
-      heal: { cost: 35, name: '应急修复包' },
-      reroll: { cost: 30, name: '命运骰子' },
-      card: { cost: 65, name: '黑市高阶强化' },
-      chip: { cost: 85, name: '超频增幅芯片' },
-    };
-    const item = catalog[itemId];
-    if (!item) return { ok: false, msg: '商品不存在' };
-    if (this.gold < item.cost) return { ok: false, msg: `金币不足（需要 ${item.cost} 金币）` };
-    this.gold -= item.cost;
-    this.audio.playPickup(true);
+    const entry = (m.stock || []).find((x) => x.id === itemId && !x.sold);
+    if (!entry) return { ok: false, msg: '该商品已售罄' };
+    if (entry.costGold > 0 && this.gold < entry.costGold) {
+      return { ok: false, msg: `金币不足（需要 ${entry.costGold} 金币）` };
+    }
+    if (entry.cursed && p.hp <= 22) {
+      return { ok: false, msg: '当前生命过低，无法签订血之契约！' };
+    }
+    if (entry.costGold > 0) this.gold -= entry.costGold;
+    entry.sold = true;
+    this._boughtRelics.add(entry.id);
+    entry.apply(p, this);
 
-    if (itemId === 'heal') {
-      const healAmt = Math.round(p.maxHp * 0.5);
-      p.hp = Math.min(p.maxHp, p.hp + healAmt);
-      p.shield = Math.min(p.maxShield + 90, p.shield + 45);
-      this.vfx.spawnDamageNumber(p.x, p.y - 30, healAmt, { heal: true, fb: this.feedback });
-      this.vfx.spawnRing(p.x, p.y, { startR: 16, endR: 130, color: '#34d399', duration: 0.42 });
-      return { ok: true, msg: '已回复 50% 生命并获得 +45 护盾！' };
+    this.audio.playEvolution?.();
+    this.vfx.flashScreen(entry.cursed ? '#f43f5e' : '#fde047', 0.28);
+    this.vfx.spawnRing(p.x, p.y, { startR: 18, endR: 200, color: entry.cursed ? '#f43f5e' : '#fde047', lineWidth: 7, duration: 0.55, runes: true });
+    this.vfx.spawnBanner(p.x, p.y - 46, `${entry.icon} 交易达成 · ${entry.name}!`, entry.cursed ? '#fb7185' : '#fde047');
+
+    if (entry.openUpgrade) {
+      return { ok: true, openUpgrade: true, msg: `已激活「${entry.name}」，正在抽取高阶/超武卡！` };
     }
-    if (itemId === 'reroll') {
-      p.rerolls = (p.rerolls || 0) + 2;
-      this.vfx.spawnBanner(p.x, p.y - 42, '🎲 获得 +2 次强化刷新机会！', '#fde047');
-      return { ok: true, msg: '获得 +2 次强化刷新机会！' };
-    }
-    if (itemId === 'chip') {
-      p.atkMult += 0.16;
-      p.critRate = Math.min(0.95, p.critRate + 0.06);
-      this.vfx.spawnRing(p.x, p.y, { startR: 16, endR: 145, color: '#fbbf24', duration: 0.45, runes: true });
-      this.vfx.spawnBanner(p.x, p.y - 42, '👑 超频芯片载入 · 攻击+16% 暴击+6%!', '#fde047');
-      return { ok: true, msg: '本局攻击 +16%、暴击 +6%！' };
-    }
-    if (itemId === 'card') {
-      return { ok: true, openUpgrade: true, msg: '正在抽取黑市高阶强化卡...' };
-    }
-    return { ok: false, msg: '交易失败' };
+    return { ok: true, msg: `已装备「${entry.name}」，战力大幅飙升！` };
   }
 
   pause() {
@@ -685,9 +734,26 @@ export class GameEngine {
     const levelMult = 1 + (p.level - 1) * 0.025;
     const bloodMult = p.bloodMoonTimer > 0 ? 1.25 : 1;
     const shrineMult = p.shrineBuffTimer > 0 ? 1.28 : 1;
+    const ultAmpMult = (p.ultAmpTimer || 0) > 0 ? 1.35 : 1;
     const missingPct = Math.max(0, 1 - p.hp / Math.max(1, p.maxHp));
     const berserkMult = p.berserkLevel > 0 ? 1 + (missingPct * 10) * 0.07 * p.berserkLevel : 1;
-    return p.char.stats.atk * p.atkMult * comboMult * levelMult * bloodMult * shrineMult * berserkMult;
+    return p.char.stats.atk * p.atkMult * comboMult * levelMult * bloodMult * shrineMult * ultAmpMult * berserkMult;
+  }
+
+  triggerPerfectDodge(p) {
+    if (!p || p.perfectDodgeUsedThisDash) return;
+    p.perfectDodgeUsedThisDash = true;
+    p.dodgeCritTimer = 3.5;
+    p.invuln = Math.max(p.invuln, 0.55);
+    p.cooldowns.q = Math.max(0, p.cooldowns.q - 1.8);
+    p.cooldowns.e = Math.max(0, p.cooldowns.e - 2.2);
+    if (this.netMode === 'solo') this.slowMoTimer = 0.28;
+    this.audio.playPerfectDodge?.();
+    this.audio.playVoice?.('sys_dodge');
+    this.vfx.flashScreen('#38bdf8', 0.24);
+    this.vfx.spawnRing(p.x, p.y, { startR: 16, endR: 190, color: '#38bdf8', fill: '#fde047', lineWidth: 6, duration: 0.42, runes: true });
+    this.vfx.spawnAfterimage(p.x, p.y, this.getPlayerSprite(p), '#38bdf8', p.flipX, 82, 0.42);
+    this.vfx.spawnBanner(p.x, p.y - 54, '⚡ 极限闪避 · 子弹时间！Q/E 减CD · 暴击+35%', '#38bdf8');
   }
 
   triggerDash(actor = this.player, forcedDir = null) {
@@ -726,8 +792,9 @@ export class GameEngine {
 
     p.dashDirX = dx;
     p.dashDirY = dy;
-    p.dashTimer = 0.2;
-    p.invuln = Math.max(p.invuln, 0.3);
+    p.dashTimer = 0.22;
+    p.perfectDodgeUsedThisDash = false;
+    p.invuln = Math.max(p.invuln, 0.32);
     p.dashCd = 1.65 * p.dashCdMult;
     if (p === this.player) this.audio.playDash();
     this.vfx.spawnParticles(p.x, p.y, { count: 14, color: p.char.primaryColor, secondaryColor: '#ffffff', speedMax: 200 });
@@ -883,19 +950,27 @@ export class GameEngine {
   spawnBossEncounter() {
     const p = this.player;
     const ang = p.aimAngle || 0;
-    const bx = Math.max(this.arena.left + 140, Math.min(this.arena.right - 140, p.x + Math.cos(ang) * 430));
-    const by = Math.max(this.arena.top + 140, Math.min(this.arena.bottom - 140, p.y + Math.sin(ang) * 320));
+    const bx = Math.max(this.arena.left + 260, Math.min(this.arena.right - 260, p.x + Math.cos(ang) * 320));
+    const by = Math.max(this.arena.top + 260, Math.min(this.arena.bottom - 260, p.y + Math.sin(ang) * 240));
 
-    // Clean Boss Duel Stage: Vaporize excess regular mobs (keep max 2 stragglers) so Boss summons take center stage!
-    let keptRegular = 0;
+    // Activate Hades-style Arena Lockdown Cage centered on the duel! (Can't kite away!)
+    const cx = Math.max(this.arena.left + 500, Math.min(this.arena.right - 500, (p.x + bx) * 0.5));
+    const cy = Math.max(this.arena.top + 500, Math.min(this.arena.bottom - 500, (p.y + by) * 0.5));
+    this.bossArena = {
+      active: true,
+      x: cx,
+      y: cy,
+      radius: 485,
+      targetRadius: 485,
+      color: this.stage.boss?.color || '#f43f5e',
+    };
+    p.dashCd = 0;
+    p.invuln = Math.max(p.invuln, 0.9);
+
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const m = this.enemies[i];
       if (m.isBoss || m.isElite) continue;
-      if (keptRegular < 2 && Math.hypot(m.x - p.x, m.y - p.y) < 380) {
-        keptRegular += 1;
-        continue;
-      }
-      this.vfx.spawnParticles(m.x, m.y, { count: 4, color: this.stage.accentColor, speedMax: 120, sizeMax: 3.5 });
+      this.vfx.spawnParticles(m.x, m.y, { count: 4, color: this.stage.accentColor, speedMax: 130, sizeMax: 3.5 });
       this.enemies.splice(i, 1);
     }
 
@@ -904,15 +979,17 @@ export class GameEngine {
     this.enemies.push(boss);
     this.nextBossTier += 1;
     this.nextBossTime = this.elapsed + 85;
-    this.bossWarnText = `⚠️ ${boss.name} 降临!`;
-    this.bossWarnTimer = 2.6;
+    this.bossWarnText = `⚠️ 结界封锁 · ${boss.name} 降临!`;
+    this.bossWarnTimer = 2.8;
+    this.audio.playArenaLock?.();
     this.audio.playBossWarn();
     this.audio.setBossMode?.(true);
+    this.audio.playVoice?.('sys_boss_warn', { priority: true });
     this.vfx.triggerBossIntro?.(boss, this.stage);
-    this.vfx.flashScreen(boss.color, 0.30);
-    this.vfx.spawnRing(bx, by, { startR: 25, endR: 340, color: boss.accent, fill: boss.color, lineWidth: 8, duration: 0.8, runes: true });
-    this.vfx.triggerFeedback(this.feedback, { heavy: true, shake: 9.5, priority: 'event' });
-    this.sayCharLine('boss', p, true);
+    this.vfx.flashScreen('#f43f5e', 0.36);
+    this.vfx.spawnRing(bx, by, { startR: 25, endR: 485, color: '#f43f5e', fill: boss.color, lineWidth: 10, duration: 0.9, runes: true });
+    this.vfx.triggerFeedback(this.feedback, { heavy: true, shake: 11, priority: 'event' });
+    this.showSpeechBubble(p, VOICE_LINES[p.char?.id]?.boss?.[0] || '高危首领出现！', p.char?.primaryColor || '#7dd3fc', 2.8, false);
   }
 
   triggerBonusUpgradeModal(customSub, opts = {}) {
@@ -931,7 +1008,8 @@ export class GameEngine {
     const p = this.player;
     const missingPct = Math.max(0, 1 - p.hp / Math.max(1, p.maxHp));
     const berserkCrit = p.berserkLevel > 0 ? (missingPct * 10) * 0.03 * p.berserkLevel : 0;
-    const isCrit = forceCrit || Math.random() < (p.critRate + berserkCrit);
+    const dodgeCrit = (p.dodgeCritTimer || 0) > 0 ? 0.35 : 0;
+    const isCrit = forceCrit || Math.random() < (p.critRate + berserkCrit + dodgeCrit);
     const grokFuryCritBonus = (p.char.id === 'grok' && p.grokFuryAmp > 0 && p.resource >= 60) ? 0.38 * p.grokFuryAmp : 0;
     let dmg = rawAmount * (isCrit ? (p.critDmg + grokFuryCritBonus) : 1) * (0.94 + Math.random() * 0.12);
     if (e.isBoss || e.isElite) dmg *= p.bossDmgMult;
@@ -949,7 +1027,7 @@ export class GameEngine {
     let hitShield = false;
     if (e.isBoss && (e.shield || 0) > 0) {
       hitShield = true;
-      const shDmg = Math.round(dmg * (skill || heavy ? 1.35 : 1.0));
+      const shDmg = Math.round(dmg * (skill || heavy ? 1.35 : 1.0) * (p.bossShieldMult || 1));
       e.shield -= shDmg;
       if (e.shield <= 0) {
         const overflow = Math.max(0, -e.shield);
@@ -1182,18 +1260,29 @@ export class GameEngine {
       this.pickups.push({ kind: 'magnet', x: e.x + 18, y: e.y - 12, value: 1, life: 38 });
     }
 
+    if (this.player && this.player.killHeal > 0) {
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.killHeal);
+    }
+
     if (e.isBoss) {
       this.bossesDefeated += 1;
+      if (this.bossArena?.active) {
+        this.vfx.spawnRing(this.bossArena.x, this.bossArena.y, { startR: this.bossArena.radius, endR: this.bossArena.radius + 140, color: '#fde047', lineWidth: 10, duration: 0.75, runes: true });
+        this.bossArena.active = false;
+      }
       this.audio.setBossMode?.(false);
       this.audio.playBossDefeat();
-      // Clear lingering Boss-specific hazard zones so victory feels clean!
       const bossZones = new Set(['boss_summon_portal', 'boss_singularity', 'boss_cyclone', 'boss_laser_wall', 'boss_magma', 'boss_vine_ring']);
       this.vfx.zones = this.vfx.zones.filter((z) => !bossZones.has(z.kind));
-      this.vfx.flashScreen('#fde047', 0.42);
-      this.vfx.spawnRing(e.x, e.y, { startR: 25, endR: 380, color: '#fde047', lineWidth: 8, duration: 0.85, runes: true });
-      this.vfx.spawnBanner(e.x, e.y - 30, `🏆 击破 ${e.name}!`, '#fde047');
-      this.vfx.triggerFeedback(this.feedback, { heavy: true, shake: 11, hitstop: 0.06, vibrateMs: 50, priority: 'event' });
+      this.vfx.flashScreen('#fde047', 0.45);
+      this.vfx.spawnRing(e.x, e.y, { startR: 25, endR: 420, color: '#fde047', lineWidth: 9, duration: 0.88, runes: true });
+      this.vfx.spawnBanner(e.x, e.y - 30, `🏆 结界粉碎 · 击破 ${e.name}!`, '#fde047');
+      this.vfx.triggerFeedback(this.feedback, { heavy: true, shake: 11, hitstop: 0.08, vibrateMs: 55, priority: 'event' });
       this.sayCharLine('boss_kill', this.player, true);
+      if (this.netMode !== 'client' && this.bossesDefeated < 3) {
+        this.world?.spawnMerchantNear?.(this.player.x, this.player.y, this, true);
+        this.world?.spawnChest?.(e.x, e.y, true);
+      }
       if (this.bossesDefeated >= 3 && !this.victoryShown && !this.endlessMode) {
         this.victoryShown = true;
         this.endRun(true);
@@ -1423,8 +1512,14 @@ export class GameEngine {
       claudeSeals: this.maxClaudeSeals,
       crystalMult: this.difficultyCfg?.crystalMult || 1,
     });
+    const activeBoss = this.enemies.find((e) => e.isBoss && e.hp > 0);
+    const nearMissBoss = activeBoss ? {
+      name: activeBoss.name,
+      hpPct: Math.max(1, Math.ceil((activeBoss.hp / Math.max(1, activeBoss.maxHp)) * 100)),
+      shieldPct: activeBoss.maxShield > 0 ? Math.ceil(((activeBoss.shield || 0) / activeBoss.maxShield) * 100) : 0,
+    } : null;
     if (this.callbacks.onGameOver) {
-      this.callbacks.onGameOver({ victory, game: this, result });
+      this.callbacks.onGameOver({ victory, game: this, result, nearMissBoss });
     }
   }
 
@@ -1450,6 +1545,11 @@ export class GameEngine {
     if (p.parryTimer > 0) p.parryTimer = Math.max(0, p.parryTimer - dt);
     if (p.bloodMoonTimer > 0) p.bloodMoonTimer = Math.max(0, p.bloodMoonTimer - dt);
     if (p.starnetTimer > 0) p.starnetTimer = Math.max(0, p.starnetTimer - dt);
+    if (p.ultAmpTimer > 0) p.ultAmpTimer = Math.max(0, p.ultAmpTimer - dt);
+    if (p.dodgeCritTimer > 0) p.dodgeCritTimer = Math.max(0, p.dodgeCritTimer - dt);
+    if (this.bossArena?.active && this.bossArena.radius > this.bossArena.targetRadius) {
+      this.bossArena.radius = Math.max(this.bossArena.targetRadius, this.bossArena.radius - 28 * dt);
+    }
     if (this.bossWarnTimer > 0) this.bossWarnTimer = Math.max(0, this.bossWarnTimer - dt);
     if (this.showcase.timer > 0) this.showcase.timer = Math.max(0, this.showcase.timer - dt);
     const cdTickRate = (p.feastTimer > 0 && p.dsLowCost > 0) ? 1 + 0.25 * p.dsLowCost : 1;
@@ -1492,10 +1592,21 @@ export class GameEngine {
         this.vfx.spawnAfterimage(p.x, p.y, this.getPlayerSprite(), p.char.primaryColor, p.flipX, 74, 0.25);
       }
     } else if (move.moving) {
-      p.x += move.x * spd * dt;
-      p.y += move.y * spd * dt;
+      p.x += move.x * spd * (p.dodgeCritTimer > 0 ? 1.24 : 1) * dt;
+      p.y += move.y * spd * (p.dodgeCritTimer > 0 ? 1.24 : 1) * dt;
       p.walkPhase += dt * 14;
       if (Math.abs(move.x) > 0.1) p.flipX = move.x < 0;
+    }
+
+    if (this.bossArena?.active) {
+      const dxA = p.x - this.bossArena.x;
+      const dyA = p.y - this.bossArena.y;
+      const dA = Math.hypot(dxA, dyA) || 1;
+      const lim = this.bossArena.radius - p.radius - 6;
+      if (dA > lim) {
+        p.x = this.bossArena.x + (dxA / dA) * lim;
+        p.y = this.bossArena.y + (dyA / dA) * lim;
+      }
     }
 
     // Update Signature Character Locomotion State (Fly / Swim / Hover-Skate / Shadow-Glide / Graceful Stride)
@@ -2294,7 +2405,11 @@ export class GameEngine {
       }
       let hitAny = false;
       for (const tp of this.getAlivePlayers()) {
-        if (Math.hypot(b.x - tp.x, b.y - tp.y) <= b.radius + tp.radius * 0.78) {
+        const distB = Math.hypot(b.x - tp.x, b.y - tp.y);
+        if (tp.dashTimer > 0 && !tp.perfectDodgeUsedThisDash && distB <= b.radius + tp.radius + 36) {
+          this.triggerPerfectDodge(tp);
+        }
+        if (distB <= b.radius + tp.radius * 0.78) {
           const bIdx = this.enemyBullets.indexOf(b);
           if (bIdx !== -1) this.enemyBullets.splice(bIdx, 1);
           this.damagePlayer(b.dmg, b.x, b.y, tp);
@@ -2389,13 +2504,13 @@ export class GameEngine {
         this.pickups.splice(i, 1);
         if (pk.kind === 'exp') {
           if (collector === p) this.audio.playPickup(false);
-          this.gainExp(pk.value);
+          this.gainExp(Math.round(pk.value * (p.greedMult || 1)));
           if (collector.char.id === 'deepseek') {
             collector.feastTimer = Math.max(collector.feastTimer, collector.doubleWhale ? 5.0 : 2.6);
           }
         } else if (pk.kind === 'gold') {
           if (collector === p) this.audio.playPickup(true);
-          this.gold += pk.value;
+          this.gold += Math.max(1, Math.round(pk.value * 1.55 * (p.greedMult || 1)));
           if (collector.char.id === 'deepseek') {
             collector.feastTimer = Math.max(collector.feastTimer, collector.doubleWhale ? 5.0 : 2.6);
           }
@@ -2446,6 +2561,9 @@ export class GameEngine {
     this.world.renderFloor(ctx, this.camera, this.width, this.height, this.time);
     this.vfx.renderGroundEffects(ctx, this.time);
     this.world.renderProps(ctx, this.camera, this.width, this.height, this.time);
+    if (this.bossArena?.active) {
+      this.renderBossLockdownArena(ctx);
+    }
 
     if (this.player) {
       this.renderPickups(ctx, camX, camY);
@@ -2471,12 +2589,51 @@ export class GameEngine {
     this.vfx.renderForegroundEffects(ctx, camX, camY, this.width, this.height);
     ctx.restore();
 
-    // ===== SCREEN SPACE PASS (Biome weather/lighting, screen flash, Minimap Radar & Off-screen Arrows) =====
     this.world.renderBiomeAtmosphere(ctx, this.time, this.width, this.height);
-    this.vfx.renderScreenOverlay(ctx);
+    const activeBossForVignette = this.enemies.find((e) => e.isBoss && e.hp > 0);
+    this.vfx.renderScreenOverlay(ctx, {
+      lowHpRatio: this.player ? this.player.hp / Math.max(1, this.player.maxHp) : 1,
+      bossDread: this.bossArena?.active ? (activeBossForVignette?.enraged ? 1.0 : 0.65) : 0,
+      slowMo: this.slowMoTimer > 0,
+    });
     if (this.player && this.state !== 'idle') {
       this.world.renderMinimapAndPointers(ctx, this);
     }
+  }
+
+  renderBossLockdownArena(ctx) {
+    const ba = this.bossArena;
+    if (!ba || !ba.active) return;
+    const t = this.time;
+    ctx.save();
+    ctx.fillStyle = 'rgba(14, 4, 18, 0.56)';
+    ctx.beginPath();
+    ctx.rect(this.camera.x - 40, this.camera.y - 40, this.width + 80, this.height + 80);
+    ctx.arc(ba.x, ba.y, ba.radius, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
+    ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.arc(ba.x, ba.y, ba.radius, 0, Math.PI * 2); ctx.stroke();
+
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([18, 12]);
+    ctx.lineDashOffset = -t * 48;
+    ctx.beginPath(); ctx.arc(ba.x, ba.y, ba.radius - 6, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + t * 0.12;
+      const px = ba.x + Math.cos(a) * ba.radius;
+      const py = ba.y + Math.sin(a) * ba.radius;
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath(); ctx.arc(px, py, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(px, py, 2.8, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
 
   renderPickups(ctx, camX = 0, camY = 0) {
@@ -3456,14 +3613,19 @@ export class GameEngine {
 
     // Enemy bullets (crisp glowing red/magenta orbs with bright cores, view-culled!)
     ctx.globalCompositeOperation = 'source-over';
+    // High-Contrast Danmaku Enemy Bullets (dark outline + vibrant neon halo + pure white core for instant bullet-hell readability!)
     for (const b of this.enemyBullets) {
       if (b.x < minX || b.x > maxX || b.y < minY || b.y > maxY) continue;
       ctx.save();
       ctx.translate(b.x, b.y);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
+      ctx.beginPath(); ctx.arc(0, 0, b.radius + 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = b.color;
-      ctx.beginPath(); ctx.arc(0, 0, b.radius + 2, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff1f2';
-      ctx.beginPath(); ctx.arc(0, 0, b.radius * 0.55, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, b.radius + 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(0, 0, b.radius * 0.62, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
     ctx.restore();

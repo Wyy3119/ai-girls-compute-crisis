@@ -980,7 +980,41 @@ export class VFXSystem {
     // Screen flash is rendered in screen space via renderScreenOverlay(ctx)
   }
 
-  renderScreenOverlay(ctx) {
+  renderScreenOverlay(ctx, { lowHpRatio = 1, bossDread = 0, slowMo = false } = {}) {
+    // Low-HP Heartbeat Vignette / Boss Dread Edge Pressure / Perfect-Dodge Bullet-Time Tint!
+    const W = ctx.canvas.width;
+    const H = ctx.canvas.height;
+    if (slowMo) {
+      ctx.save();
+      const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.28, W / 2, H / 2, W * 0.68);
+      g.addColorStop(0, 'rgba(56, 189, 248, 0)');
+      g.addColorStop(1, 'rgba(56, 189, 248, 0.30)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+    if (bossDread > 0.02) {
+      ctx.save();
+      const pulse = 0.72 + 0.28 * Math.sin(performance.now() * 0.005);
+      const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.34, W / 2, H / 2, W * 0.68);
+      g.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      g.addColorStop(1, `rgba(136, 19, 55, ${(0.34 * bossDread * pulse).toFixed(3)})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+    if (lowHpRatio < 0.32) {
+      ctx.save();
+      const danger = (0.32 - lowHpRatio) / 0.32;
+      const beat = 0.55 + 0.45 * Math.sin(performance.now() * 0.011);
+      const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.30, W / 2, H / 2, W * 0.66);
+      g.addColorStop(0, 'rgba(225, 29, 72, 0)');
+      g.addColorStop(1, `rgba(225, 29, 72, ${(0.42 * danger * beat).toFixed(3)})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+
     if (this.screenFlash.alpha > 0.01) {
       ctx.save();
       ctx.globalAlpha = this.screenFlash.alpha;

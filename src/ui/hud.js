@@ -113,6 +113,8 @@ export class HudController {
     // Active buffs
     const chips = [];
     if (p.shrineBuffTimer > 0) chips.push(`<span class="buff-chip gold">超频祭坛 ${p.shrineBuffTimer.toFixed(1)}s</span>`);
+    if ((p.dodgeCritTimer || 0) > 0) chips.push(`<span class="buff-chip">⚡ 极限闪避暴击+35% ${p.dodgeCritTimer.toFixed(1)}s</span>`);
+    if ((p.ultAmpTimer || 0) > 0) chips.push(`<span class="buff-chip gold">🌌 终极增幅+35% ${p.ultAmpTimer.toFixed(1)}s</span>`);
     if (p.gptOverloadTimer > 0) chips.push(`<span class="buff-chip gold">Token超载 ${p.gptOverloadTimer.toFixed(1)}s</span>`);
     if (p.grokCounterWindow > 0) chips.push(`<span class="buff-chip gold">反击锋芒·接Q必暴 ${p.grokCounterWindow.toFixed(1)}s</span>`);
     if (p.gemHasteTimer > 0) chips.push(`<span class="buff-chip">量子猫步 ${p.gemHasteTimer.toFixed(1)}s</span>`);

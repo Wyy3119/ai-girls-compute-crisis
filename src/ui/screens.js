@@ -1,6 +1,6 @@
 import { CHARACTERS, getCharacterById, getCharacterOutfit } from '../data/characters.js?v=15';
-import { STAGES, getStageById } from '../data/stages.js?v=22';
-import { UPGRADES, RARITY_META, rollUpgradeChoices } from '../data/upgrades.js?v=22';
+import { STAGES, getStageById } from '../data/stages.js?v=24';
+import { UPGRADES, RARITY_META, rollUpgradeChoices } from '../data/upgrades.js?v=24';
 import { ACHIEVEMENTS, FEEDBACK_PRESETS, GUIDE_SECTIONS, SHOP_UPGRADES } from '../data/meta.js?v=21';
 
 export class ScreenManager {
@@ -470,6 +470,7 @@ export class ScreenManager {
         const picked = getCharacterById(cid);
         this.save.data.selectedStage = picked.stageId;
         this.save.save();
+        this.audio.playVoice?.(`${cid}_select`, { priority: true });
         this.renderRoster(true);
       });
     });
@@ -824,6 +825,7 @@ export class ScreenManager {
 
   selectLevelUpChoice(idx) {
     if (!this.game || (this.game.state !== 'levelup' && !this.game._isChoosingUpgrade)) return;
+    if (performance.now() - (this._levelUpOpenedAt || 0) < 220) return;
     const item = this.currentLevelUpChoices[idx];
     if (!item) return;
     this.audio.playUiClick();
@@ -834,6 +836,7 @@ export class ScreenManager {
 
   rerollLevelUpChoices() {
     if (!this.game || (this.game.state !== 'levelup' && !this.game._isChoosingUpgrade)) return;
+    if (performance.now() - (this._levelUpOpenedAt || 0) < 220) return;
     const p = this.game.player;
     if (!p || (p.rerolls || 0) <= 0) return;
     this.audio.playSkill('q');
@@ -926,13 +929,33 @@ export class ScreenManager {
     document.getElementById('modal-pause').classList.remove('hidden');
   }
 
-  showGameOver({ victory, game, result }) {
+  showGameOver({ victory, game, result, nearMissBoss = null }) {
     this.refreshCrystals();
     const badge = document.getElementById('go-badge');
-    badge.textContent = victory ? '🏆 算力危机解除 · 通关胜利!' : '算力过载 · 战局结束';
+    badge.textContent = victory ? '🏆 算力危机解除 · 通关胜利!' : '算力过载 · 差一点就赢了!';
     badge.classList.toggle('victory', victory);
-    document.getElementById('go-title').textContent = victory ? 'III 阶巨兽已被击破!' : '战斗结算';
+    document.getElementById('go-title').textContent = victory ? 'III 阶巨兽已被击破!' : '战局复盘 · 立刻强化复仇';
     document.getElementById('go-subtitle').textContent = `${game.stage.name} · ${game.char.name} · LV.${game.player.level}`;
+
+    // Near-Miss Tension Hook (Hades / Brotato "One More Run" itch!)
+    const hookEl = document.getElementById('go-hook-banner');
+    if (hookEl) {
+      if (!victory && nearMissBoss) {
+        hookEl.textContent = nearMissBoss.hpPct <= 35
+          ? `🔥 太可惜了！距离斩杀【${nearMissBoss.name}】仅剩 ${nearMissBoss.hpPct}% 血量！强化一下马上报仇！`
+          : `⚔️ 倒在【${nearMissBoss.name}】手下（剩余 ${nearMissBoss.hpPct}% 血量）—— 点下方永久强化，下把直接破盾秒它！`;
+        hookEl.classList.remove('hidden');
+      } else if (!victory && game.bossesDefeated > 0) {
+        hookEl.textContent = `🔥 已成功击破 ${game.bossesDefeated} 只首领！距离通关仅差 ${Math.max(1, 3 - game.bossesDefeated)} 只，带上新结晶再来一把！`;
+        hookEl.classList.remove('hidden');
+      } else if (!victory) {
+        const toBoss = Math.max(1, Math.ceil(55 - game.elapsed));
+        hookEl.textContent = `⚡ 撑到 ${String(Math.floor(game.elapsed / 60)).padStart(2, '0')}:${String(Math.floor(game.elapsed % 60)).padStart(2, '0')}！还差 ${toBoss} 秒就能直面首领结界，先用结晶强化属性再战！`;
+        hookEl.classList.remove('hidden');
+      } else {
+        hookEl.classList.add('hidden');
+      }
+    }
 
     const totalCry = result.earnedCrystals + result.bonusCrystals;
     const mins = Math.floor(game.elapsed / 60);
@@ -945,6 +968,54 @@ export class ScreenManager {
       <div class="go-stat"><span>局内金币</span><strong>${game.gold}</strong></div>
       <div class="go-stat crystal"><span>获得紫色结晶</span><strong>+${totalCry} ◆</strong></div>
     `;
+
+    // In-Place Quick Permanent Upgrades right inside Death Screen (instant power-up -> instant Revenge!)
+    const quickEl = document.getElementById('go-quick-upgrades');
+    if (quickEl) {
+      const renderQuickShop = () => {
+        this.refreshCrystals();
+        const available = SHOP_UPGRADES
+          .filter((u) => this.save.getShopLevel(u.id) < u.maxLevel)
+          .sort((a, b) => this.save.getShopCost(a) - this.save.getShopCost(b))
+          .slice(0, 2);
+        if (available.length === 0) {
+          quickEl.classList.add('hidden');
+          return;
+        }
+        quickEl.classList.remove('hidden');
+        quickEl.innerHTML = `
+          <div class="go-quick-head">
+            <span>💎 当场永久变强（下局立刻生效）</span>
+            <strong style="color:#fde047;">当前结晶：${this.save.data.crystals} ◆</strong>
+          </div>
+          <div class="go-quick-row">
+            ${available.map((u) => {
+              const lv = this.save.getShopLevel(u.id);
+              const cost = this.save.getShopCost(u);
+              const can = this.save.data.crystals >= cost;
+              return `
+                <div class="go-quick-card">
+                  <div>
+                    <div class="gq-name">${u.icon} ${u.name} Lv.${lv}→${lv + 1}</div>
+                    <div class="gq-sub">${u.perLevelText}</div>
+                  </div>
+                  <button class="btn-go-quick-buy" data-qbuy="${u.id}" ${can ? '' : 'disabled'}>◆ ${cost} 强化</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+        quickEl.querySelectorAll('.btn-go-quick-buy').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (this.save.buyShopUpgrade(btn.dataset.qbuy)) {
+              this.audio.playLevelUp();
+              renderQuickShop();
+            }
+          });
+        });
+      };
+      renderQuickShop();
+    }
 
     const achBox = document.getElementById('go-achievements');
     if (result.newlyUnlocked.length > 0) {
@@ -976,8 +1047,9 @@ export class ScreenManager {
       if (el) el.value = val;
       if (ve) ve.textContent = `${val}%`;
     };
-    setRange('rng-bgm', 'val-bgm', s.bgmVolume);
-    setRange('rng-sfx', 'val-sfx', s.sfxVolume);
+    setRange('rng-bgm', 'val-bgm', s.bgmVolume ?? 66);
+    setRange('rng-sfx', 'val-sfx', s.sfxVolume ?? 78);
+    setRange('rng-voice', 'val-voice', s.voiceVolume ?? 90);
 
     const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
     setChk('chk-auto-attack', s.autoAttack);
@@ -1328,6 +1400,7 @@ export class ScreenManager {
     };
     bindRange('rng-bgm', 'val-bgm', (v) => { this.save.data.settings.bgmVolume = v; });
     bindRange('rng-sfx', 'val-sfx', (v) => { this.save.data.settings.sfxVolume = v; });
+    bindRange('rng-voice', 'val-voice', (v) => { this.save.data.settings.voiceVolume = v; });
 
     const bindChk = (id, cb) => {
       const el = document.getElementById(id);
@@ -1355,26 +1428,7 @@ export class ScreenManager {
       }
     });
 
-    // Open-World Black Market Merchant Modal
-    const refreshMarketUi = () => {
-      const g = this.game?.gold || 0;
-      const gEl = document.getElementById('market-modal-gold');
-      if (gEl) gEl.textContent = String(g);
-      document.querySelectorAll('.btn-market-buy').forEach((btn) => {
-        const cost = Number(btn.dataset.cost || 0);
-        btn.disabled = g < cost;
-      });
-    };
-    this.openBlackMarket = () => {
-      if (!this.game || this.game.state !== 'playing' || !this.game.world?.merchant?.playerInside) return;
-      this.audio.playUiClick();
-      if (this.game.netMode === 'solo') this.game.pause();
-      else if (this.game.player) this.game.player.levelUpShield = Math.max(this.game.player.levelUpShield || 0, 5.0);
-      const fb = document.getElementById('market-feedback');
-      if (fb) fb.textContent = '';
-      refreshMarketUi();
-      document.getElementById('modal-market')?.classList.remove('hidden');
-    };
+    // Open-World Brotato/Hades Black Market Modal (Relics + 0-Gold Cursed Blood Pacts + Reroll + Heal!)
     const closeBlackMarket = (resumeGame = true) => {
       document.getElementById('modal-market')?.classList.add('hidden');
       if (resumeGame && this.game) {
@@ -1382,27 +1436,83 @@ export class ScreenManager {
         else this.game.input?.onResumeGameplay?.();
       }
     };
+    const renderMarketUi = () => {
+      const m = this.game?.world?.merchant;
+      const g = this.game?.gold || 0;
+      const gEl = document.getElementById('market-modal-gold');
+      if (gEl) gEl.textContent = String(g);
+      const grid = document.getElementById('market-items-grid');
+      if (!grid || !m) return;
+      if (!m.stock || m.stock.length === 0) m.stock = this.game.rollMerchantStock();
+
+      grid.innerHTML = m.stock.map((item) => {
+        const canAfford = !item.sold && (item.costGold <= 0 || g >= item.costGold);
+        return `
+          <div class="market-item-card ${item.cursed ? 'cursed' : 'featured'} ${item.sold ? 'sold' : ''}">
+            <div class="mi-icon">${item.icon}</div>
+            <div class="mi-info">
+              <h4>${item.name}<span class="mi-tag">${item.tag}</span></h4>
+              <p>${item.desc}</p>
+            </div>
+            <button class="btn-market-buy ${item.cursed ? 'cursed' : ''}" data-item="${item.id}" ${canAfford ? '' : 'disabled'}>
+              ${item.sold ? '已成交' : item.costLabel}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('.btn-market-buy').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const res = this.game?.buyBlackMarketItem?.(btn.dataset.item);
+          const fb = document.getElementById('market-feedback');
+          if (!res) return;
+          if (fb) {
+            fb.style.color = res.ok ? '#4ade80' : '#fb7185';
+            fb.textContent = res.msg || '';
+          }
+          renderMarketUi();
+          if (res.ok && res.openUpgrade) {
+            closeBlackMarket(false);
+            this.game.triggerBonusUpgradeModal('🛒 禁忌黑市 · 高阶/超武卡池 3 选 1！', { guaranteeHighTier: true });
+          }
+        });
+      });
+
+      const healBtn = document.getElementById('btn-market-heal');
+      if (healBtn) healBtn.disabled = g < 20;
+      const rrBtn = document.getElementById('btn-market-reroll');
+      const rrCostEl = document.getElementById('market-reroll-cost');
+      const rrCost = m.rerollCost || 15;
+      if (rrCostEl) rrCostEl.textContent = `🪙 ${rrCost}`;
+      if (rrBtn) rrBtn.disabled = g < rrCost;
+    };
+
+    this.openBlackMarket = () => {
+      if (!this.game || this.game.state !== 'playing' || !this.game.world?.merchant?.playerInside) return;
+      this.audio.playUiClick();
+      if (this.game.netMode === 'solo') this.game.pause();
+      else if (this.game.player) this.game.player.levelUpShield = Math.max(this.game.player.levelUpShield || 0, 5.0);
+      const fb = document.getElementById('market-feedback');
+      if (fb) fb.textContent = '';
+      renderMarketUi();
+      document.getElementById('modal-market')?.classList.remove('hidden');
+    };
     document.getElementById('btn-open-market')?.addEventListener('click', () => this.openBlackMarket());
     document.getElementById('btn-market-close')?.addEventListener('click', () => {
       this.audio.playUiClick();
       closeBlackMarket(true);
     });
-    document.querySelectorAll('.btn-market-buy').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const itemId = btn.dataset.item;
-        const res = this.game?.buyBlackMarketItem?.(itemId);
-        const fb = document.getElementById('market-feedback');
-        if (!res) return;
-        if (fb) {
-          fb.style.color = res.ok ? '#4ade80' : '#fb7185';
-          fb.textContent = res.msg || '';
-        }
-        refreshMarketUi();
-        if (res.ok && res.openUpgrade) {
-          closeBlackMarket(false);
-          this.game.triggerBonusUpgradeModal('🛒 黑市神秘强化 — 高阶/超武卡池 3 选 1！', { guaranteeHighTier: true });
-        }
-      });
+    document.getElementById('btn-market-heal')?.addEventListener('click', () => {
+      const res = this.game?.buyBlackMarketHeal?.();
+      const fb = document.getElementById('market-feedback');
+      if (fb && res) { fb.style.color = res.ok ? '#4ade80' : '#fb7185'; fb.textContent = res.msg; }
+      renderMarketUi();
+    });
+    document.getElementById('btn-market-reroll')?.addEventListener('click', () => {
+      const res = this.game?.rerollBlackMarket?.();
+      const fb = document.getElementById('market-feedback');
+      if (fb && res) { fb.style.color = res.ok ? '#e9d5ff' : '#fb7185'; fb.textContent = res.msg; }
+      renderMarketUi();
     });
 
     // Co-op Quick Emotes / Signals

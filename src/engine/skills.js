@@ -248,8 +248,13 @@ export function castSkill(game, slot, aimAngle) {
   if (p.cooldowns[slot] > 0) return false;
 
   const skill = p.char.skills[slot];
-  const cdrFactor = Math.max(0.35, 1 - p.cdr - (p.bloodMoonTimer > 0 ? 0.25 : 0));
+  const ultExtra = slot === 'r' ? (p.ultCdrBonus || 0) : 0;
+  const cdrFactor = Math.max(0.28, 1 - p.cdr - ultExtra - (p.bloodMoonTimer > 0 ? 0.25 : 0));
   p.cooldowns[slot] = skill.cooldown * cdrFactor;
+  if (slot === 'r' && p.ultAmpRelic) {
+    p.ultAmpTimer = 5.0;
+    game.vfx.spawnBanner(p.x, p.y - 68, '🌌 终极充能电池 · 5秒全伤 +35%!', '#c084fc');
+  }
   // Public Pool Upgrade: 双发技能回响 (25%/45% chance on Q/E to refund 60% CD!)
   if ((slot === 'q' || slot === 'e') && p.skillEchoChance > 0 && Math.random() < Math.min(0.45, p.skillEchoChance + 0.03)) {
     p.cooldowns[slot] *= 0.4;

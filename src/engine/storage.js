@@ -17,12 +17,14 @@ const DEFAULT_SAVE = {
   settings: {
     autoAttack: true,
     mirrorHud: false,
-    bgmVolume: 42,
-    sfxVolume: 72,
+    bgmVolume: 66,
+    sfxVolume: 78,
+    voiceVolume: 90,
     feedbackPreset: 'standard',
     feedback: { ...FEEDBACK_PRESETS.standard },
   },
   _autoDefaultV2: true,
+  _audioV24: true,
   stats: {
     totalKills: 0,
     totalRuns: 0,
@@ -70,6 +72,13 @@ export class SaveManager {
         merged.settings.feedbackPreset = 'standard';
         merged.settings.feedback = { ...FEEDBACK_PRESETS.standard };
         merged._autoDefaultV2 = true;
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(merged)); } catch {}
+      }
+      // One-time migration: ensure audible new multi-track BGM & neural voice defaults
+      if (!parsed._audioV24) {
+        if ((merged.settings.bgmVolume ?? 0) <= 45) merged.settings.bgmVolume = 66;
+        if (merged.settings.voiceVolume === undefined) merged.settings.voiceVolume = 90;
+        merged._audioV24 = true;
         try { localStorage.setItem(SAVE_KEY, JSON.stringify(merged)); } catch {}
       }
       return merged;

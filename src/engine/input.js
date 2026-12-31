@@ -215,7 +215,7 @@ export class InputController {
       if (code === 'Digit1' || code === 'Numpad1') { this.callbacks.onPickUpgrade?.(0); return; }
       if (code === 'Digit2' || code === 'Numpad2') { this.callbacks.onPickUpgrade?.(1); return; }
       if (code === 'Digit3' || code === 'Numpad3') { this.callbacks.onPickUpgrade?.(2); return; }
-      if (code === 'KeyR') { this.callbacks.onRerollUpgrade?.(); return; }
+      if (code === 'KeyF') { this.callbacks.onRerollUpgrade?.(); return; }
       return;
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {

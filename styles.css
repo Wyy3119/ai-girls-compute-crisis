@@ -2429,3 +2429,112 @@ body.mobile-scaled-shell #game-shell {
 }
 .coop-emote-btn:active { transform: scale(0.92); border-color: #fde047; }
 .coop-emote-btn:hover { border-color: #38bdf8; color: #ffffff; }
+
+/* ================= V24: HADES DEATH SCREEN, CURSED BLACK MARKET & VOICE SLIDER ================= */
+.audio-sliders.three-col { grid-template-columns: repeat(3, 1fr); }
+.market-item-card.cursed {
+  border: 1.5px solid rgba(244, 63, 94, 0.85);
+  background: linear-gradient(135deg, rgba(76, 5, 25, 0.88), rgba(30, 12, 42, 0.90));
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.25);
+}
+.market-item-card.sold { opacity: 0.45; filter: saturate(0.4); }
+.mi-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  margin-left: 6px;
+  background: rgba(251, 191, 36, 0.18);
+  color: #fde047;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+.market-item-card.cursed .mi-tag {
+  background: rgba(244, 63, 94, 0.25);
+  color: #fda4af;
+  border-color: #fb7185;
+}
+.btn-market-buy.cursed {
+  border-color: #fb7185;
+  background: linear-gradient(135deg, rgba(190, 18, 60, 0.9), rgba(136, 19, 55, 0.95));
+  color: #fff1f2;
+  min-width: 112px;
+  font-size: 12px;
+}
+.market-footer-bar {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.btn-market-util {
+  cursor: pointer;
+  padding: 9px 18px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  touch-action: manipulation;
+  border: 1.5px solid rgba(125, 211, 252, 0.45);
+  background: rgba(15, 23, 42, 0.86);
+  color: #f8fafc;
+}
+.btn-market-util.heal { border-color: #34d399; color: #bbf7d0; }
+.btn-market-util.reroll { border-color: #c084fc; color: #e9d5ff; }
+.btn-market-util:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.go-hook-banner {
+  padding: 8px 14px;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 900;
+  background: linear-gradient(90deg, rgba(136, 19, 55, 0.62), rgba(120, 53, 15, 0.62));
+  border: 1px solid rgba(251, 113, 133, 0.72);
+  color: #fef08a;
+}
+.go-quick-upgrades {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(192, 132, 252, 0.42);
+}
+.go-quick-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #e9d5ff;
+}
+.go-quick-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.go-quick-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(30, 22, 54, 0.85);
+  border: 1px solid rgba(192, 132, 252, 0.35);
+}
+.go-quick-card .gq-name { font-size: 12px; font-weight: 800; color: #f8fafc; }
+.go-quick-card .gq-sub { font-size: 10.5px; color: #7dd3fc; }
+.btn-go-quick-buy {
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #c084fc;
+  background: linear-gradient(135deg, rgba(147, 51, 234, 0.75), rgba(79, 70, 229, 0.85));
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.btn-go-quick-buy:disabled { opacity: 0.4; cursor: not-allowed; }

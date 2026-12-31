@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>AI娘 算力危机 · AI GIRLS / COMPUTE CRISIS V1.7.0</title>
-  <link rel="stylesheet" href="./styles.css?v=23" />
+  <link rel="stylesheet" href="./styles.css?v=24" />
 </head>
 <body>
   <div id="app">
@@ -304,9 +304,9 @@
           <div id="upgrade-cards" class="upgrade-cards"></div>
           <div class="levelup-actions">
             <button id="btn-reroll-upgrades" class="btn-reroll">
-              🎲 刷新强化 (剩余 <strong id="reroll-count">2</strong> 次) <kbd>R</kbd>
+              🎲 刷新强化 (剩余 <strong id="reroll-count">2</strong> 次) <kbd>F</kbd>
             </button>
-            <span class="levelup-hotkey-hint">快捷键：<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选卡 · <kbd>R</kbd> 刷新</span>
+            <span class="levelup-hotkey-hint">快捷键：<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选卡 · <kbd>F</kbd> 刷新</span>
           </div>
           <div id="levelup-build-strip" class="build-strip hidden"></div>
         </div>
@@ -337,12 +337,14 @@
             <h2 id="go-title">战斗结算</h2>
             <p id="go-subtitle">虚空核心 · GPT 白龙娘</p>
           </div>
+          <div id="go-hook-banner" class="go-hook-banner hidden"></div>
           <div id="go-stats" class="go-stats-grid"></div>
+          <div id="go-quick-upgrades" class="go-quick-upgrades hidden"></div>
           <div id="go-achievements" class="go-ach-list"></div>
           <div class="gameover-actions">
             <button id="btn-go-endless" class="btn-menu hidden">🔥 进入无尽模式继续战斗</button>
-            <button id="btn-go-retry" class="btn-primary-hero small">🔄 再来一局</button>
-            <button id="btn-go-shop" class="btn-menu">💎 前往结晶商店</button>
+            <button id="btn-go-retry" class="btn-primary-hero small">🔥 立刻复仇再战！</button>
+            <button id="btn-go-shop" class="btn-menu">💎 全部结晶强化</button>
             <button id="btn-go-title" class="btn-menu">🏠 返回主界面</button>
           </div>
         </div>
@@ -350,50 +352,21 @@
 
       <!-- ================= BLACK MARKET MERCHANT MODAL ================= -->
       <div id="modal-market" class="screen modal-screen hidden">
-        <div class="panel-shell medium market-shell">
+        <div class="panel-shell wide market-shell">
           <div class="panel-header">
             <div>
-              <h2>🛒 战区黑市商人</h2>
-              <p>消耗本局拾取的金币采购强力补给与高阶强化</p>
+              <h2>🛒 禁忌黑市 · 遗物与血之契约</h2>
+              <p>高回报禁忌遗物与 0 金币献血契约 —— 一笔交易直接改变整局流派！</p>
             </div>
             <div class="header-right">
               <div class="market-gold-badge">🪙 局内金币 <strong id="market-modal-gold">0</strong></div>
-              <button id="btn-market-close" class="btn-close">离开</button>
+              <button id="btn-market-close" class="btn-close">返回战斗</button>
             </div>
           </div>
-          <div id="market-items-grid" class="market-items-grid">
-            <div class="market-item-card">
-              <div class="mi-icon">❤️</div>
-              <div class="mi-info">
-                <h4>应急修复包</h4>
-                <p>立即回复 50% 最大生命并获得 +45 算力护盾</p>
-              </div>
-              <button class="btn-market-buy" data-item="heal" data-cost="35">🪙 35</button>
-            </div>
-            <div class="market-item-card">
-              <div class="mi-icon">🎲</div>
-              <div class="mi-info">
-                <h4>命运骰子</h4>
-                <p>立刻获得 +2 次肉鸽强化卡刷新机会</p>
-              </div>
-              <button class="btn-market-buy" data-item="reroll" data-cost="30">🪙 30</button>
-            </div>
-            <div class="market-item-card featured">
-              <div class="mi-icon">⚡</div>
-              <div class="mi-info">
-                <h4>黑市神秘强化</h4>
-                <p>立刻抽取高阶/超武肉鸽强化卡 3 选 1</p>
-              </div>
-              <button class="btn-market-buy" data-item="card" data-cost="65">🪙 65</button>
-            </div>
-            <div class="market-item-card">
-              <div class="mi-icon">👑</div>
-              <div class="mi-info">
-                <h4>超频增幅芯片</h4>
-                <p>本局永久提升 攻击力 +16% 与 暴击率 +6%</p>
-              </div>
-              <button class="btn-market-buy" data-item="chip" data-cost="85">🪙 85</button>
-            </div>
+          <div id="market-items-grid" class="market-items-grid"></div>
+          <div class="market-footer-bar">
+            <button id="btn-market-heal" class="btn-market-util heal">❤️ 满血 + 50护盾 (🪙 20)</button>
+            <button id="btn-market-reroll" class="btn-market-util reroll">🎲 换一批遗物 (<strong id="market-reroll-cost">🪙 15</strong>)</button>
           </div>
           <div id="market-feedback" class="market-feedback"></div>
         </div>
@@ -405,21 +378,25 @@
           <div class="panel-header">
             <div>
               <h2>⚙️ 游戏设置</h2>
-              <p>调整背景音乐、音效音量与操作习惯</p>
+              <p>调整背景音乐、音效与角色语音音量及操作习惯</p>
             </div>
             <button id="btn-settings-close" class="btn-close">完成</button>
           </div>
 
           <div class="settings-single">
             <div class="section-label">声音设置</div>
-            <div class="audio-sliders">
+            <div class="audio-sliders three-col">
               <div class="slider-group">
-                <div class="slider-head"><span>音乐 BGM</span><strong id="val-bgm">42%</strong></div>
-                <input id="rng-bgm" type="range" min="0" max="100" value="42" />
+                <div class="slider-head"><span>音乐 BGM</span><strong id="val-bgm">66%</strong></div>
+                <input id="rng-bgm" type="range" min="0" max="100" value="66" />
               </div>
               <div class="slider-group">
-                <div class="slider-head"><span>战斗音效 SFX</span><strong id="val-sfx">72%</strong></div>
-                <input id="rng-sfx" type="range" min="0" max="100" value="72" />
+                <div class="slider-head"><span>战斗音效 SFX</span><strong id="val-sfx">78%</strong></div>
+                <input id="rng-sfx" type="range" min="0" max="100" value="78" />
+              </div>
+              <div class="slider-group">
+                <div class="slider-head"><span>角色语音</span><strong id="val-voice">90%</strong></div>
+                <input id="rng-voice" type="range" min="0" max="100" value="90" />
               </div>
             </div>
 
@@ -532,6 +509,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=23"></script>
+  <script type="module" src="./src/main.js?v=24"></script>
 </body>
 </html>

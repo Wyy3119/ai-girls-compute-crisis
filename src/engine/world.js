@@ -353,31 +353,19 @@ export class WorldMap {
       }
     }
 
-    // ===== OPEN-WORLD EVENT 1: BLACK MARKET MERCHANT (Spend in-run Gold!) =====
+    // ===== OPEN-WORLD EVENT 1: BLACK MARKET MERCHANT (Brotato/Hades Relics & Cursed Pacts!) =====
     if (this.merchant) {
       this.merchant.life -= dt;
       this.merchant.playerInside = Math.hypot(p.x - this.merchant.x, p.y - this.merchant.y) <= this.merchant.radius + p.radius * 0.5;
       if (this.merchant.life <= 0) {
         game.vfx.spawnRing(this.merchant.x, this.merchant.y, { startR: 16, endR: 110, color: '#fbbf24', duration: 0.4 });
         this.merchant = null;
-        this.merchantTimer = 46;
+        this.merchantTimer = 42;
       }
-    } else if (game.netMode !== 'client') {
+    } else if (game.netMode !== 'client' && !game.bossArena?.active) {
       this.merchantTimer -= dt;
       if (this.merchantTimer <= 0) {
-        const spot = this.findOpenSpotNear(p.x, p.y, 380, 620);
-        this.merchant = {
-          x: spot.x,
-          y: spot.y,
-          radius: 86,
-          life: 44,
-          maxLife: 44,
-          playerInside: false,
-          boughtIds: new Set(),
-        };
-        game.vfx.spawnRing(spot.x, spot.y, { startR: 12, endR: 150, color: '#fbbf24', fill: '#a855f7', lineWidth: 5, duration: 0.6, runes: true });
-        game.vfx.spawnBanner(p.x, p.y - 54, '🛒 黑市商人抵达战区！携带金币前往采购强力补给', '#fde047');
-        game.audio.playPickup(true);
+        this.spawnMerchantNear(p.x, p.y, game);
       }
     }
 
@@ -440,6 +428,24 @@ export class WorldMap {
         game.audio.playSkill('e');
       }
     }
+  }
+
+  spawnMerchantNear(px, py, game, close = false) {
+    const spot = this.findOpenSpotNear(px, py, close ? 150 : 340, close ? 240 : 560);
+    this.merchant = {
+      x: spot.x,
+      y: spot.y,
+      radius: 90,
+      life: 46,
+      maxLife: 46,
+      playerInside: false,
+      stock: game.rollMerchantStock ? game.rollMerchantStock() : [],
+      rerollCost: 15,
+    };
+    this.merchantTimer = 46;
+    game.vfx.spawnRing(spot.x, spot.y, { startR: 14, endR: 170, color: '#fbbf24', fill: '#a855f7', lineWidth: 6, duration: 0.65, runes: true });
+    game.vfx.spawnBanner(px, py - 56, '🛒 禁忌黑市降临！强力遗物与0金币血之契约限时交易', '#fde047');
+    game.audio.playPickup(true);
   }
 
   damageChest(game, chest, amount) {

@@ -60,9 +60,9 @@ export function createEnemy(type, x, y, stage, difficultyScale = 1, dmgScale = 1
 export function createBoss(stage, tier = 1, x, y, modeCfg = { bossHp: 1, dmg: 1, bulletSpd: 1 }) {
   const b = stage.boss;
   // Upgraded, dramatic Boss HP + Breakable Compute Shield curve!
-  const tierMult = tier === 1 ? 1.95 : tier === 2 ? 3.55 : 5.95 * Math.pow(1.42, Math.max(0, tier - 3));
+  const tierMult = tier === 1 ? 2.1 : tier === 2 ? 3.8 : 6.4 * Math.pow(1.45, Math.max(0, tier - 3));
   const maxHp = Math.round(b.baseHp * tierMult * (modeCfg.bossHp || 1));
-  const maxShield = Math.round(maxHp * 0.28);
+  const maxShield = Math.round(maxHp * 0.30);
   const tierLabel = ROMAN[Math.min(ROMAN.length - 1, tier - 1)];
   return {
     id: `boss_${stage.id}_${tier}`,
@@ -256,32 +256,37 @@ export function updateEnemyAI(game, e, dt) {
   }
 }
 
-function spawnBossSummonPortals(game, b, count = 3) {
+function spawnBossSummonPortals(game, b, count = 8) {
+  // Synchronized Tactical Formation Encirclement Ring (8-10 units in disciplined perimeter ring!)
   const stagePools = {
-    void: ['swarmer', 'shooter', 'splitter'],
-    deepsea: ['charger', 'shooter', 'bomber'],
-    city: ['sniper', 'shooter', 'charger'],
-    server: ['bomber', 'charger', 'tank'],
-    forest: ['splitter', 'shooter', 'swarmer'],
+    void: ['swarmer', 'shooter', 'swarmer', 'splitter', 'swarmer', 'sniper', 'charger', 'tank'],
+    deepsea: ['charger', 'shooter', 'swarmer', 'bomber', 'charger', 'shooter', 'swarmer', 'tank'],
+    city: ['sniper', 'shooter', 'charger', 'swarmer', 'sniper', 'shooter', 'bomber', 'charger'],
+    server: ['bomber', 'charger', 'swarmer', 'tank', 'bomber', 'charger', 'shooter', 'sniper'],
+    forest: ['splitter', 'shooter', 'swarmer', 'charger', 'splitter', 'sniper', 'swarmer', 'tank'],
   };
   const pool = stagePools[b.stageId] || stagePools.void;
-  game.bossWarnText = `${b.name} 正在召唤护卫兵团!`;
-  game.bossWarnTimer = 1.6;
-  game.vfx.spawnRing(b.x, b.y, { startR: b.radius, endR: b.radius + 170, color: b.accent, lineWidth: 5, duration: 0.55, runes: true });
+  game.bossWarnText = `⚔ ${b.name} 发动战阵包围召唤 (${count} 单位)!`;
+  game.bossWarnTimer = 1.9;
+  game.vfx.spawnRing(b.x, b.y, { startR: b.radius, endR: b.radius + 280, color: b.accent, fill: b.color, lineWidth: 7, duration: 0.65, runes: true });
+  game.vfx.spawnBeam(b.x, b.y - 420, b.x, b.y, { color: b.accent, coreColor: '#ffffff', width: 34, duration: 0.45 });
   game.audio.playSkill('e');
+  const cx = game.bossArena?.active ? game.bossArena.x : b.x;
+  const cy = game.bossArena?.active ? game.bossArena.y : b.y;
+  const ringR = game.bossArena?.active ? Math.max(210, game.bossArena.radius - 75) : 290;
+  const baseAng = Math.random() * Math.PI * 2;
   for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 + Math.random() * 0.5;
-    const rad = 135 + Math.random() * 75;
-    const sx = Math.max(game.arena.left + 70, Math.min(game.arena.right - 70, b.x + Math.cos(a) * rad));
-    const sy = Math.max(game.arena.top + 70, Math.min(game.arena.bottom - 70, b.y + Math.sin(a) * rad));
+    const a = baseAng + (i / count) * Math.PI * 2;
+    const sx = Math.max(game.arena.left + 70, Math.min(game.arena.right - 70, cx + Math.cos(a) * ringR));
+    const sy = Math.max(game.arena.top + 70, Math.min(game.arena.bottom - 70, cy + Math.sin(a) * ringR));
     const minionType = pool[i % pool.length];
     game.vfx.zones.push({
       kind: 'boss_summon_portal',
       x: sx,
       y: sy,
-      radius: 42,
-      life: 1.25,
-      maxLife: 1.25,
+      radius: 40,
+      life: 1.15 + (i % 2) * 0.16,
+      maxLife: 1.15 + (i % 2) * 0.16,
       color: b.color,
       accent: b.accent,
       minionType,
@@ -321,8 +326,13 @@ function updateBossAI(game, b, dt, dist, ang, speedMult) {
       game.spawnEnemyBullet(b.x, b.y, Math.cos(a) * 335 * bSpd, Math.sin(a) * 335 * bSpd, 8.5, b.dmg * 0.88, '#fb7185');
     }
     const existingMinions = game.enemies.filter((x) => !x.isBoss && x.hp > 0).length;
-    if (existingMinions < 6) {
-      spawnBossSummonPortals(game, b, 3);
+    if (existingMinions < 9) {
+      spawnBossSummonPortals(game, b, 8);
+    }
+    // Tighten Boss Arena Lockdown in Phase 2 Desperation!
+    if (game.bossArena?.active) {
+      game.bossArena.targetRadius = Math.max(385, game.bossArena.radius - 85);
+      game.audio.playArenaLock?.();
     }
   }
 
@@ -370,6 +380,55 @@ function updateBossAI(game, b, dt, dist, ang, speedMult) {
         }
       }
       if (atk.t >= warnDur + fireDur) b.activeAttack = null;
+      return;
+    }
+
+    if (atk.kind === 'phantom_blitz') {
+      // Triple Blink-Dash Ambush leaving electric crimson trails & danmaku bursts!
+      atk.stepT = (atk.stepT || 0) + dt;
+      const tp = (game.findNearestAlivePlayer && game.findNearestAlivePlayer(b.x, b.y)) || game.player;
+      if (atk.phase === 'warn') {
+        if (atk.stepT >= (b.enraged ? 0.36 : 0.46)) {
+          atk.phase = 'dash';
+          atk.stepT = 0;
+          atk.startX = b.x;
+          atk.startY = b.y;
+          const dashD = Math.min(360, Math.hypot(tp.x - b.x, tp.y - b.y) + 120);
+          atk.endX = b.x + Math.cos(atk.ang) * dashD;
+          atk.endY = b.y + Math.sin(atk.ang) * dashD;
+          if (game.bossArena?.active) {
+            const dxA = atk.endX - game.bossArena.x;
+            const dyA = atk.endY - game.bossArena.y;
+            const dA = Math.hypot(dxA, dyA) || 1;
+            const lim = game.bossArena.radius - b.radius - 14;
+            if (dA > lim) { atk.endX = game.bossArena.x + (dxA / dA) * lim; atk.endY = game.bossArena.y + (dyA / dA) * lim; }
+          }
+          game.audio.playDash();
+          game.vfx.spawnBeam(atk.startX, atk.startY, atk.endX, atk.endY, { color: '#f43f5e', coreColor: '#ffffff', width: 32, duration: 0.35 });
+        }
+      } else {
+        const f = Math.min(1, atk.stepT / 0.18);
+        b.x = atk.startX + (atk.endX - atk.startX) * f;
+        b.y = atk.startY + (atk.endY - atk.startY) * f;
+        clampToArena(b, game.arena);
+        if (f >= 1) {
+          // Radial Danmaku burst at end of every blink!
+          const cnt = b.enraged ? 14 : 10;
+          for (let i = 0; i < cnt; i++) {
+            const a = (i / cnt) * Math.PI * 2 + atk.left * 0.3;
+            game.spawnEnemyBullet(b.x, b.y, Math.cos(a) * 320 * bSpd, Math.sin(a) * 320 * bSpd, 8.5, b.dmg * 0.85, '#f43f5e');
+          }
+          game.vfx.spawnRing(b.x, b.y, { startR: 20, endR: 165, color: '#fb7185', lineWidth: 6, duration: 0.35 });
+          atk.left -= 1;
+          if (atk.left <= 0) {
+            b.activeAttack = null;
+          } else {
+            atk.phase = 'warn';
+            atk.stepT = 0;
+            atk.ang = Math.atan2(tp.y - b.y, tp.x - b.x);
+          }
+        }
+      }
       return;
     }
 
@@ -427,12 +486,13 @@ function updateBossAI(game, b, dt, dist, ang, speedMult) {
   if (b.aiTimer <= 0) {
     let pattern = b.patterns[b.patternIdx % b.patterns.length];
     b.patternIdx += 1;
-    b.aiTimer = b.enraged ? 1.85 : 2.35;
+    // Relentless, exciting Boss tempo (1.45s normal / 1.05s enraged!)
+    b.aiTimer = b.enraged ? 1.05 : 1.48;
 
-    // Smart summon throttle: if field already has >= 7 summoned minions, pivot directly to next offensive skill!
+    // Smart formation summon: maintain a commanding Boss-led legion (8-10 units) without lag spam!
     if (pattern === 'boss_summon') {
       const minionCount = game.enemies.filter((x) => !x.isBoss && x.hp > 0).length;
-      if (minionCount >= 7 || b.summonCd > 0) {
+      if (minionCount >= 10 || b.summonCd > 0) {
         pattern = b.patterns[b.patternIdx % b.patterns.length];
         b.patternIdx += 1;
       }
@@ -441,12 +501,23 @@ function updateBossAI(game, b, dt, dist, ang, speedMult) {
     const tp = (game.findNearestAlivePlayer && game.findNearestAlivePlayer(b.x, b.y)) || game.player;
 
     if (pattern === 'boss_summon') {
-      b.summonCd = b.enraged ? 9.5 : 12.5;
-      spawnBossSummonPortals(game, b, b.enraged ? 4 : 3);
+      b.summonCd = b.enraged ? 10.5 : 13.5;
+      spawnBossSummonPortals(game, b, b.enraged ? 10 : 8);
+    } else if (pattern === 'phantom_blitz') {
+      game.bossWarnText = '⚡ 绝影三连突袭预警!';
+      game.bossWarnTimer = 1.5;
+      b.activeAttack = { kind: 'phantom_blitz', phase: 'warn', t: 0, stepT: 0, ang, left: b.enraged ? 3 : 2 };
     } else if (pattern === 'void_prism_web') {
       game.bossWarnText = '虚空棱镜扫射预警!';
       game.bossWarnTimer = 1.7;
       b.activeAttack = { kind: 'void_prism_web', t: 0, baseAngle: ang, fired: false, orbTick: 0.1 };
+      if (b.enraged) {
+        // Phase 2 overlapping pressure: fire simultaneous radial bullet curtain!
+        for (let k = 0; k < 14; k++) {
+          const oa = ang + (k / 14) * Math.PI * 2;
+          game.spawnEnemyBullet(b.x, b.y, Math.cos(oa) * 260 * bSpd, Math.sin(oa) * 260 * bSpd, 8, b.dmg * 0.82, '#e879f9');
+        }
+      }
     } else if (pattern === 'void_singularity') {
       game.bossWarnText = '虚空奇点引力塌缩!';
       game.bossWarnTimer = 1.6;
@@ -699,6 +770,17 @@ export function renderEnemy(ctx, e, time, bossSprite = null) {
         }
         ctx.restore();
       }
+    } else if (atk.kind === 'phantom_blitz' && atk.phase === 'warn') {
+      ctx.save();
+      ctx.rotate(atk.ang);
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.30)';
+      ctx.fillRect(0, -34, 380, 68);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([14, 8]);
+      ctx.strokeRect(0, -34, 380, 68);
+      ctx.setLineDash([]);
+      ctx.restore();
     } else if (atk.kind === 'charge' && atk.t < 0.65) {
       ctx.save();
       ctx.rotate(atk.ang);
