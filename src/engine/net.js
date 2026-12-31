@@ -219,7 +219,27 @@ export class CoopNetwork {
     this.pingMs = 0;
     this._pingTimer = null;
     this._lastPong = 0;
+    this._intentionalLeave = false;
     this.brokerUrl = DEFAULT_BROKER_WSS;
+
+    // Mobile background / network recovery listeners (iOS Safari / WeChat / Android Chrome app switching!)
+    this._onVisibility = () => {
+      if (document.visibilityState === 'visible' && this.roomCode && !this._intentionalLeave) {
+        this.callbacks.onForegroundResume?.();
+      }
+    };
+    this._onOnline = () => {
+      if (this.roomCode && !this._intentionalLeave) {
+        this.callbacks.onForegroundResume?.();
+      }
+    };
+    document.addEventListener('visibilitychange', this._onVisibility);
+    window.addEventListener('online', this._onOnline);
+    window.addEventListener('pageshow', this._onOnline);
+  }
+
+  isSocketHealthy() {
+    return !!(this.connected && this.mqtt && this.mqtt.connected && this.mqtt.ws && this.mqtt.ws.readyState === 1);
   }
 
   get transportMode() {
@@ -232,6 +252,7 @@ export class CoopNetwork {
 
   async createRoom(roomCode = generateRoomCode(), brokerUrl = DEFAULT_BROKER_WSS) {
     this.leave();
+    this._intentionalLeave = false;
     this.roomCode = roomCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
     this.role = 'host';
     this.hostId = this.peerId;
@@ -242,6 +263,7 @@ export class CoopNetwork {
 
   async joinRoom(roomCode, brokerUrl = DEFAULT_BROKER_WSS) {
     this.leave();
+    this._intentionalLeave = false;
     this.roomCode = roomCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
     if (this.roomCode.length < 4) throw new Error('请输入有效的房间码');
     this.role = 'client';
@@ -251,24 +273,48 @@ export class CoopNetwork {
     return this.roomCode;
   }
 
+  // Reconnect MQTT WSS & clear broken WebRTC channels while preserving roomCode, role, peerId, and hostId!
+  async reconnect() {
+    if (!this.roomCode || this._intentionalLeave) throw new Error('无有效联机房间');
+    clearInterval(this._pingTimer);
+    this._pingTimer = null;
+    for (const id of [...this.rtcPeers.keys()]) this.removePeer(id);
+    if (this.mqtt) {
+      this.mqtt.onClose = null;
+      this.mqtt.close();
+      this.mqtt = null;
+    }
+    this.connected = false;
+    await this._connectMqtt();
+    return this.roomCode;
+  }
+
   async _connectMqtt() {
     const mqtt = new MiniMqttWs(this.brokerUrl);
     this.mqtt = mqtt;
     mqtt.onMessage = (topic, raw) => this._handleMqttMessage(topic, raw);
     mqtt.onClose = () => {
+      if (this._intentionalLeave) return;
       if (this.connected) {
         this.connected = false;
-        this.callbacks.onStatus?.('连接已断开');
+        this.callbacks.onStatus?.('🔄 连接中断，准备自动重连...');
         this.callbacks.onDisconnect?.();
       }
     };
     const cid = `aigirls_${this.peerId}_${Date.now().toString(36).slice(-4)}`;
     await mqtt.connect(cid);
     this.connected = true;
+    this._lastPong = performance.now();
     mqtt.subscribe(`${TOPIC_PREFIX}/${this.roomCode}/#`);
 
+    clearInterval(this._pingTimer);
     this._pingTimer = setInterval(() => {
       if (!this.connected) return;
+      if (this.mqtt && this.mqtt.ws && this.mqtt.ws.readyState !== 1) {
+        this.connected = false;
+        this.callbacks.onDisconnect?.();
+        return;
+      }
       if (this.role === 'client' && this.hostId) {
         this.sendTo(this.hostId, { t: 'ping', ts: performance.now() });
       }
@@ -445,6 +491,7 @@ export class CoopNetwork {
   }
 
   leave() {
+    this._intentionalLeave = true;
     clearInterval(this._pingTimer);
     this._pingTimer = null;
     if (this.connected && this.mqtt) {
@@ -454,6 +501,7 @@ export class CoopNetwork {
     }
     for (const id of [...this.rtcPeers.keys()]) this.removePeer(id);
     if (this.mqtt) {
+      this.mqtt.onClose = null;
       this.mqtt.close();
       this.mqtt = null;
     }

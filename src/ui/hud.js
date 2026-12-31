@@ -25,9 +25,15 @@ export class HudController {
       showcaseTitle: document.getElementById('hud-showcase-title'),
       bossHud: document.getElementById('boss-hud'),
       bossName: document.getElementById('boss-name'),
+      bossStatusPill: document.getElementById('boss-status-pill'),
       bossPct: document.getElementById('boss-pct'),
       bossHpFill: document.getElementById('boss-hp-fill'),
+      bossShieldTrack: document.getElementById('boss-shield-track'),
+      bossShieldFill: document.getElementById('boss-shield-fill'),
       bossWarn: document.getElementById('boss-warn-banner'),
+      marketPill: document.getElementById('btn-open-market'),
+      marketPillGold: document.getElementById('market-pill-gold'),
+      coopEmoteBar: document.getElementById('coop-emote-bar'),
       kills: document.getElementById('hud-kills'),
       gold: document.getElementById('hud-gold'),
       stageName: document.getElementById('hud-stage-name'),
@@ -121,7 +127,7 @@ export class HudController {
     this.el.showcaseTitle.textContent = game.showcase.title || p.char.passive.name;
     this.el.showcaseSub.textContent = p.char.outfit;
 
-    // Boss bar
+    // Boss bar + Compute Shield sub-bar + Overload Stagger badge!
     const boss = game.enemies.find((e) => e.isBoss);
     if (boss) {
       this.el.bossHud.classList.remove('hidden');
@@ -129,8 +135,44 @@ export class HudController {
       this.el.bossName.textContent = boss.enraged ? `${boss.name} [狂暴]` : boss.name;
       this.el.bossPct.textContent = `${Math.ceil(pct)}%`;
       this.el.bossHpFill.style.width = `${pct}%`;
+
+      if (this.el.bossShieldTrack && this.el.bossShieldFill) {
+        const hasShield = (boss.shield || 0) > 0 && (boss.maxShield || 0) > 0;
+        this.el.bossShieldTrack.classList.toggle('hidden', !hasShield);
+        if (hasShield) {
+          const shPct = Math.max(0, Math.min(100, (boss.shield / boss.maxShield) * 100));
+          this.el.bossShieldFill.style.width = `${shPct}%`;
+        }
+      }
+      if (this.el.bossStatusPill) {
+        if ((boss.staggerTimer || 0) > 0) {
+          this.el.bossStatusPill.classList.remove('hidden');
+          this.el.bossStatusPill.classList.add('staggered');
+          this.el.bossStatusPill.textContent = `💥 过载虚弱 ×1.8 (${boss.staggerTimer.toFixed(1)}s)`;
+        } else if ((boss.shield || 0) > 0) {
+          this.el.bossStatusPill.classList.remove('hidden', 'staggered');
+          const shPct = Math.ceil((boss.shield / Math.max(1, boss.maxShield)) * 100);
+          this.el.bossStatusPill.textContent = `🛡️ 算力护盾 ${shPct}%`;
+        } else {
+          this.el.bossStatusPill.classList.add('hidden');
+        }
+      }
     } else {
       this.el.bossHud.classList.add('hidden');
+    }
+
+    // Open-World Black Market Merchant floating trigger pill
+    if (this.el.marketPill) {
+      const showMarket = !!(game.world?.merchant?.playerInside && game.state === 'playing');
+      this.el.marketPill.classList.toggle('hidden', !showMarket);
+      if (showMarket && this.el.marketPillGold) {
+        this.el.marketPillGold.textContent = `🪙 ${game.gold}`;
+      }
+    }
+
+    // Co-op quick emote bar visibility
+    if (this.el.coopEmoteBar) {
+      this.el.coopEmoteBar.classList.toggle('hidden', game.netMode === 'solo');
     }
 
     if (game.bossWarnTimer > 0 && game.bossWarnText) {
@@ -160,18 +202,20 @@ export class HudController {
     this.updateCd(this.el.btnR, this.el.cdR, p.cooldowns.r, comboFlags.r);
     this.updateCd(this.el.btnDash, this.el.cdDash, p.dashCd, false);
 
-    // Co-op Squad Strip + Live Ping Badge
+    // Co-op Squad Strip + Live Ping / Reconnect Badge
     if (this.el.coopStrip) {
       if (game.netMode !== 'solo' && game.coop) {
-        const modeTxt = game.coop.net.transportMode === 'p2p' ? '🟢 P2P' : '🟡 中继';
-        const pingTxt = game.coop.net.pingMs > 0 ? ` ${game.coop.net.pingMs}ms` : '';
+        const modeTxt = game.coop.reconnecting
+          ? '🔄 自动重连中...'
+          : game.coop.net.transportMode === 'p2p' ? '🟢 P2P' : '🟡 中继';
+        const pingTxt = !game.coop.reconnecting && game.coop.net.pingMs > 0 ? ` ${game.coop.net.pingMs}ms` : '';
         const tmHtml = [...game.teammates.values()].map((tm) => {
           const pct = Math.max(0, Math.min(100, Math.round((tm.hp / Math.max(1, tm.maxHp)) * 100)));
           return `
             <div class="coop-mate-chip ${tm.downed ? 'downed' : ''}">
               <img src="${tm.char.portrait}" alt="${tm.displayName}" />
               <div class="cm-info">
-                <span>${tm.displayName || tm.char.name}</span>
+                <span>${tm.reconnecting ? '📡 ' : ''}${tm.displayName || tm.char.name}</span>
                 <div class="cm-hp"><div style="width:${pct}%"></div></div>
               </div>
               ${tm.downed ? '<b class="cm-sos">🆘</b>' : ''}

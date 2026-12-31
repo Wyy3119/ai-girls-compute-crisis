@@ -226,6 +226,7 @@ export class InputController {
     if (code === 'KeyQ') this.callbacks.onSkill('q');
     else if (code === 'KeyE') this.callbacks.onSkill('e');
     else if (code === 'KeyR') this.callbacks.onSkill('r');
+    else if (code === 'KeyB') this.callbacks.onMarket?.();
     else if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') this.callbacks.onDash();
     else if (code === 'Tab') {
       e.preventDefault();

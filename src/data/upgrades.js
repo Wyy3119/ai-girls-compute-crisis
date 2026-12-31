@@ -3,6 +3,7 @@ export const RARITY_META = {
   rare: { label: '稀有', color: '#38bdf8', border: 'rgba(56,189,248,0.72)', bg: 'rgba(12,42,74,0.88)' },
   epic: { label: '史诗', color: '#c084fc', border: 'rgba(192,132,252,0.82)', bg: 'rgba(48,22,78,0.9)' },
   legendary: { label: '传说', color: '#fbbf24', border: 'rgba(251,191,36,0.95)', bg: 'rgba(69,42,10,0.92)' },
+  evolution: { label: '超武进化', color: '#fef08a', border: '#f59e0b', bg: 'linear-gradient(135deg, rgba(120,53,15,0.94), rgba(88,28,135,0.92), rgba(14,116,144,0.86))' },
 };
 
 export const UPGRADES = [
@@ -613,18 +614,190 @@ export const UPGRADES = [
       p.aoeMult += 0.30;
     },
   },
+
+  // ===================== 超频超武进化池（8 张金色终极合成） =====================
+  {
+    id: 'evo_gpt_prism',
+    name: '超武 · 棱镜终焉死光',
+    tag: 'GPT超武',
+    rarity: 'evolution',
+    isEvolution: true,
+    charId: 'gpt',
+    icon: '⚡',
+    maxStacks: 1,
+    recipeHint: '需持有任意 GPT 专属卡 ≥2 层（或 LV.5+ 含 1 张专属）',
+    requires: (p) => countCharStacks(p, 'gpt') >= 2 || (p.level >= 5 && countCharStacks(p, 'gpt') >= 1),
+    desc: '【超武进化】Q 贯穿光束升级为 3 道超宽星穹棱镜死光；龙娘军团每 2.4s 同步齐射全自动追踪激光且伤害 +35%！',
+    apply: (p, game) => {
+      p.evoGptPrism = true;
+      p.gptMultiBeam = Math.max(p.gptMultiBeam || 0, 1);
+      p.gptDroneBeam = Math.max(p.gptDroneBeam || 0, 1);
+      p.atkMult += 0.22;
+      game.spawnDragonDrones?.(3);
+    },
+  },
+  {
+    id: 'evo_ds_abysswhale',
+    name: '超武 · 深海黑洞鲸潮',
+    tag: 'DeepSeek超武',
+    rarity: 'evolution',
+    isEvolution: true,
+    charId: 'deepseek',
+    icon: '🐋',
+    maxStacks: 1,
+    recipeHint: '需持有任意 DeepSeek 专属卡 ≥2 层（或 LV.5+ 含 1 张专属）',
+    requires: (p) => countCharStacks(p, 'deepseek') >= 2 || (p.level >= 5 && countCharStacks(p, 'deepseek') >= 1),
+    desc: '【超武进化】E 漩涡吸附并粉碎敌方弹幕转化为护盾；每 4.2s 自动唤出灵体樱鲸横扫战区造成范围暴击！',
+    apply: (p) => {
+      p.evoDsWhale = true;
+      p.evoWhaleTimer = 1.2;
+      p.dsBigVortex = Math.max(p.dsBigVortex || 0, 1);
+      p.aoeMult += 0.28;
+      p.atkMult += 0.18;
+    },
+  },
+  {
+    id: 'evo_gem_horizon',
+    name: '超武 · 量子视界矩阵',
+    tag: 'Gemini超武',
+    rarity: 'evolution',
+    isEvolution: true,
+    charId: 'gemini',
+    icon: '🌌',
+    maxStacks: 1,
+    recipeHint: '需持有任意 Gemini 专属卡 ≥2 层（或 LV.5+ 含 1 张专属）',
+    requires: (p) => countCharStacks(p, 'gemini') >= 2 || (p.level >= 5 && countCharStacks(p, 'gemini') >= 1),
+    desc: '【超武进化】每 2 次普攻释放全屏霓虹量子连锁闪电；E 星网范围与反击伤害暴涨，移速 +18%！',
+    apply: (p) => {
+      p.evoGemHorizon = true;
+      p.gemFastRes = Math.max(p.gemFastRes || 0, 1);
+      p.gemNetReflect = Math.max(p.gemNetReflect || 0, 1);
+      p.speedMult += 0.18;
+      p.atkMult += 0.20;
+    },
+  },
+  {
+    id: 'evo_grok_calamity',
+    name: '超武 · 猩红灾厄审判',
+    tag: 'Grok超武',
+    rarity: 'evolution',
+    isEvolution: true,
+    charId: 'grok',
+    icon: '🩸',
+    maxStacks: 1,
+    recipeHint: '需持有任意 Grok 专属卡 ≥2 层（或 LV.5+ 含 1 张专属）',
+    requires: (p) => countCharStacks(p, 'grok') >= 2 || (p.level >= 5 && countCharStacks(p, 'grok') >= 1),
+    desc: '【超武进化】暴击必定降下猩红天雷并触发额外吸血，暴击率 +14%、暴击伤害 +45%，每 3.2s 爆发交叉血月斩！',
+    apply: (p) => {
+      p.evoGrokCalamity = true;
+      p.evoGrokTimer = 1.5;
+      p.critRate = Math.min(0.95, p.critRate + 0.14);
+      p.critDmg += 0.45;
+      p.atkMult += 0.18;
+    },
+  },
+  {
+    id: 'evo_claude_codex',
+    name: '超武 · 宪法圣典终章',
+    tag: 'Claude超武',
+    rarity: 'evolution',
+    isEvolution: true,
+    charId: 'claude',
+    icon: '⚖️',
+    maxStacks: 1,
+    recipeHint: '需持有任意 Claude 专属卡 ≥2 层（或 LV.5+ 含 1 张专属）',
+    requires: (p) => countCharStacks(p, 'claude') >= 2 || (p.level >= 5 && countCharStacks(p, 'claude') >= 1),
+    desc: '【超武进化】典籍印记上限 +4 并立即获得 +2 层，每凝结 1 层印记触发全屏圣光脉冲清弹幕，圣典羽箭双倍齐射！',
+    apply: (p) => {
+      p.evoClaudeCodex = true;
+      p.claudeMaxSeals = (p.claudeMaxSeals || 8) + 4;
+      p.claudeSeals = Math.min(p.claudeMaxSeals, (p.claudeSeals || 0) + 2);
+      p.claudeSealAuto = Math.max(p.claudeSealAuto || 0, 2);
+      p.atkMult += 0.20;
+    },
+  },
+  {
+    id: 'evo_uni_starfall',
+    name: '超武 · 零点星陨协议',
+    tag: '通用超武',
+    rarity: 'evolution',
+    isEvolution: true,
+    icon: '☄️',
+    maxStacks: 1,
+    recipeHint: '需持有「引力奇点」或「算力环刃」',
+    requires: (p) => (p.upgradeStacks.gravity_shot || 0) >= 1 || (p.upgradeStacks.orbital_blades || 0) >= 1,
+    desc: '【超武进化】每 3.4 秒自动锁定最强敌人降下重力塌缩 + 天基星陨激光轰炸，对 Boss 与精英伤害 +25%！',
+    apply: (p) => {
+      p.evoStarfall = true;
+      p.evoStarfallTimer = 1.0;
+      p.bossDmgMult += 0.25;
+      p.atkMult += 0.14;
+    },
+  },
+  {
+    id: 'evo_uni_zero_storm',
+    name: '超武 · 绝对零度风暴',
+    tag: '通用超武',
+    rarity: 'evolution',
+    isEvolution: true,
+    icon: '❄️',
+    maxStacks: 1,
+    recipeHint: '需持有「绝对零度」或「过载爆裂」',
+    requires: (p) => (p.upgradeStacks.frost_aura || 0) >= 1 || (p.upgradeStacks.death_nova || 0) >= 1,
+    desc: '【超武进化】周围永久展开超大极寒风暴结界，持续冻结重创敌人并周期性爆裂冰晶新星，生命上限 +40！',
+    apply: (p) => {
+      p.evoZeroStorm = true;
+      p.frostAuraLevel = Math.max(p.frostAuraLevel || 0, 2) + 1;
+      p.maxHp += 40;
+      p.hp = Math.min(p.maxHp, p.hp + 40);
+      p.shield = Math.max(p.shield, p.maxShield + 35);
+    },
+  },
+  {
+    id: 'evo_uni_thunderlord',
+    name: '超武 · 雷神超导超链',
+    tag: '通用超武',
+    rarity: 'evolution',
+    isEvolution: true,
+    icon: '🌩️',
+    maxStacks: 1,
+    recipeHint: '需持有「连锁闪电」或「极速推理」≥2层',
+    requires: (p) => (p.upgradeStacks.chain_lightning || 0) >= 1 || (p.upgradeStacks.rapid_inference || 0) >= 2,
+    desc: '【超武进化】攻速 +28%、移速 +14%，普攻超高概率触发 6 跳高压紫电链并附带暴击增幅！',
+    apply: (p) => {
+      p.evoThunderlord = true;
+      p.chainLightning = (p.chainLightning || 0) + 3;
+      p.attackRateMult += 0.28;
+      p.speedMult += 0.14;
+      p.critRate = Math.min(0.95, p.critRate + 0.08);
+    },
+  },
 ];
 
-export function rollUpgradeChoices(player, count = 3) {
+function countCharStacks(player, charId) {
+  let total = 0;
+  for (const u of UPGRADES) {
+    if (u.charId === charId && !u.isEvolution) {
+      total += player.upgradeStacks[u.id] || 0;
+    }
+  }
+  return total;
+}
+
+export function rollUpgradeChoices(player, count = 3, opts = {}) {
+  const guaranteeHighTier = !!opts.guaranteeHighTier;
   const pool = UPGRADES.filter((u) => {
     if (u.charId && u.charId !== player.char.id) return false;
     const stacks = player.upgradeStacks[u.id] || 0;
-    return stacks < u.maxStacks;
+    if (stacks >= u.maxStacks) return false;
+    if (u.requires && !u.requires(player)) return false;
+    return true;
   });
   const luck = player.luck || 0;
 
-  // Guarantee at least 1 character-specific card slot ~48% of the time if available so class identity shines!
-  const charPool = pool.filter((u) => u.charId === player.char.id);
+  const evoPool = pool.filter((u) => u.isEvolution);
+  const highPool = pool.filter((u) => u.isEvolution || u.rarity === 'legendary' || u.rarity === 'epic');
+  const charPool = pool.filter((u) => u.charId === player.char.id && !u.isEvolution);
   const picked = [];
   const usedIds = new Set();
 
@@ -632,8 +805,9 @@ export function rollUpgradeChoices(player, count = 3) {
     const weighted = candidates
       .filter((u) => !usedIds.has(u.id))
       .map((item) => {
-        let w = item.rarity === 'common' ? 38 : item.rarity === 'rare' ? 28 + luck * 8 : item.rarity === 'epic' ? 17 + luck * 10 : 8 + luck * 7;
+        let w = item.rarity === 'evolution' ? 54 : item.rarity === 'common' ? 36 : item.rarity === 'rare' ? 28 + luck * 8 : item.rarity === 'epic' ? 18 + luck * 10 : 9 + luck * 8;
         if (item.charId) w *= 1.35;
+        if (guaranteeHighTier && item.rarity === 'common') w *= 0.15;
         return { item, w };
       });
     if (weighted.length === 0) return null;
@@ -646,7 +820,22 @@ export function rollUpgradeChoices(player, count = 3) {
     return weighted[weighted.length - 1].item;
   };
 
-  if (charPool.length > 0 && Math.random() < 0.58 + luck * 0.12) {
+  // High priority for unlocked Mythic Evolution cards so players get the exhilarating build payoff!
+  if (evoPool.length > 0 && (guaranteeHighTier || Math.random() < 0.72)) {
+    const evo = pickFrom(evoPool);
+    if (evo) {
+      picked.push(evo);
+      usedIds.add(evo.id);
+    }
+  } else if (guaranteeHighTier && highPool.length > 0) {
+    const hi = pickFrom(highPool);
+    if (hi) {
+      picked.push(hi);
+      usedIds.add(hi.id);
+    }
+  }
+
+  if (picked.length < count && charPool.length > 0 && Math.random() < 0.60 + luck * 0.12) {
     const first = pickFrom(charPool);
     if (first) {
       picked.push(first);
@@ -655,7 +844,8 @@ export function rollUpgradeChoices(player, count = 3) {
   }
 
   while (picked.length < count) {
-    const next = pickFrom(pool);
+    const src = guaranteeHighTier && picked.length === 1 && highPool.length > 0 ? highPool : pool;
+    const next = pickFrom(src) || pickFrom(pool);
     if (!next) break;
     picked.push(next);
     usedIds.add(next.id);

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>AI娘 算力危机 · AI GIRLS / COMPUTE CRISIS V1.7.0</title>
-  <link rel="stylesheet" href="./styles.css?v=20" />
+  <link rel="stylesheet" href="./styles.css?v=23" />
 </head>
 <body>
   <div id="app">
@@ -59,11 +59,15 @@
           <div id="boss-hud" class="boss-hud hidden">
             <div class="boss-header">
               <span id="boss-name" class="boss-name">算力吞噬者 · I</span>
+              <span id="boss-status-pill" class="boss-status-pill hidden">🛡️ 护盾</span>
               <span id="boss-pct" class="boss-pct">100%</span>
             </div>
             <div class="boss-bar-track">
               <div id="boss-hp-fill" class="boss-hp-fill"></div>
               <div class="boss-segments"><span></span><span></span><span></span><span></span></div>
+            </div>
+            <div id="boss-shield-track" class="boss-shield-track hidden">
+              <div id="boss-shield-fill" class="boss-shield-fill"></div>
             </div>
           </div>
           <div id="boss-warn-banner" class="boss-warn hidden">交叉射线预警!</div>
@@ -83,6 +87,21 @@
             <span id="hud-combo-num" class="combo-num">0x</span>
             <span class="combo-label">COMBO</span>
           </div>
+        </div>
+
+        <!-- Floating Action Pill for Open-World Black Market Merchant -->
+        <button id="btn-open-market" class="market-action-pill hidden">
+          <span>🛒 打开黑市商店</span>
+          <strong id="market-pill-gold">金币 0</strong>
+          <kbd>B</kbd>
+        </button>
+
+        <!-- Co-op Quick Emote / Signal Bar (only visible during 2-4p Co-op!) -->
+        <div id="coop-emote-bar" class="coop-emote-bar hidden">
+          <button class="coop-emote-btn" data-icon="📍" data-text="集合！">📍集合</button>
+          <button class="coop-emote-btn" data-icon="🆘" data-text="救救我！">🆘救命</button>
+          <button class="coop-emote-btn" data-icon="🔥" data-text="开大啦！">🔥开大</button>
+          <button class="coop-emote-btn" data-icon="👍" data-text="666！">👍666</button>
         </div>
 
         <!-- Floating Dynamic Virtual Joystick (activates anywhere on movement half & follows finger) -->
@@ -329,6 +348,57 @@
         </div>
       </div>
 
+      <!-- ================= BLACK MARKET MERCHANT MODAL ================= -->
+      <div id="modal-market" class="screen modal-screen hidden">
+        <div class="panel-shell medium market-shell">
+          <div class="panel-header">
+            <div>
+              <h2>🛒 战区黑市商人</h2>
+              <p>消耗本局拾取的金币采购强力补给与高阶强化</p>
+            </div>
+            <div class="header-right">
+              <div class="market-gold-badge">🪙 局内金币 <strong id="market-modal-gold">0</strong></div>
+              <button id="btn-market-close" class="btn-close">离开</button>
+            </div>
+          </div>
+          <div id="market-items-grid" class="market-items-grid">
+            <div class="market-item-card">
+              <div class="mi-icon">❤️</div>
+              <div class="mi-info">
+                <h4>应急修复包</h4>
+                <p>立即回复 50% 最大生命并获得 +45 算力护盾</p>
+              </div>
+              <button class="btn-market-buy" data-item="heal" data-cost="35">🪙 35</button>
+            </div>
+            <div class="market-item-card">
+              <div class="mi-icon">🎲</div>
+              <div class="mi-info">
+                <h4>命运骰子</h4>
+                <p>立刻获得 +2 次肉鸽强化卡刷新机会</p>
+              </div>
+              <button class="btn-market-buy" data-item="reroll" data-cost="30">🪙 30</button>
+            </div>
+            <div class="market-item-card featured">
+              <div class="mi-icon">⚡</div>
+              <div class="mi-info">
+                <h4>黑市神秘强化</h4>
+                <p>立刻抽取高阶/超武肉鸽强化卡 3 选 1</p>
+              </div>
+              <button class="btn-market-buy" data-item="card" data-cost="65">🪙 65</button>
+            </div>
+            <div class="market-item-card">
+              <div class="mi-icon">👑</div>
+              <div class="mi-info">
+                <h4>超频增幅芯片</h4>
+                <p>本局永久提升 攻击力 +16% 与 暴击率 +6%</p>
+              </div>
+              <button class="btn-market-buy" data-item="chip" data-cost="85">🪙 85</button>
+            </div>
+          </div>
+          <div id="market-feedback" class="market-feedback"></div>
+        </div>
+      </div>
+
       <!-- ================= SETTINGS MODAL ================= -->
       <div id="modal-settings" class="screen modal-screen hidden">
         <div class="panel-shell compact">
@@ -462,6 +532,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=21"></script>
+  <script type="module" src="./src/main.js?v=23"></script>
 </body>
 </html>

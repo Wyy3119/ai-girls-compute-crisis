@@ -13,6 +13,7 @@ export class VFXSystem {
     this.galaxies = [];
     this.bloodMoon = null;
     this.cutIn = null;
+    this.bossIntro = null;
     this.screenFlash = { alpha: 0, color: '#ffffff' };
     this.shakeTime = 0;
     this.shakeDuration = 0.14;
@@ -38,6 +39,7 @@ export class VFXSystem {
     this.galaxies.length = 0;
     this.bloodMoon = null;
     this.cutIn = null;
+    this.bossIntro = null;
     this.screenFlash.alpha = 0;
     this.shakeTime = 0;
     this.shakeDuration = 0.14;
@@ -241,6 +243,18 @@ export class VFXSystem {
     };
   }
 
+  triggerBossIntro(boss, stage) {
+    this.bossIntro = {
+      name: boss.name,
+      title: boss.title || stage?.name || '高危算力首领',
+      stageName: stage?.name || '',
+      color: boss.color || '#f43f5e',
+      accent: boss.accent || '#fde047',
+      t: 0,
+      duration: 1.85,
+    };
+  }
+
   update(dt) {
     if (this.hitstopCooldown > 0) {
       this.hitstopCooldown = Math.max(0, this.hitstopCooldown - dt);
@@ -351,6 +365,10 @@ export class VFXSystem {
     if (this.cutIn) {
       this.cutIn.t += dt;
       if (this.cutIn.t >= this.cutIn.duration) this.cutIn = null;
+    }
+    if (this.bossIntro) {
+      this.bossIntro.t += dt;
+      if (this.bossIntro.t >= this.bossIntro.duration) this.bossIntro = null;
     }
   }
 
@@ -551,6 +569,141 @@ export class VFXSystem {
         ctx.beginPath();
         ctx.arc(0, 0, z.radius, 0, Math.PI * 2);
         ctx.stroke();
+      } else if (z.kind === 'boss_summon_portal') {
+        const prog = 1 - z.life / z.maxLife;
+        ctx.globalCompositeOperation = 'lighter';
+        const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, z.radius);
+        grad.addColorStop(0, 'rgba(255,255,255,0.85)');
+        grad.addColorStop(0.5, z.color + '88');
+        grad.addColorStop(1, 'rgba(15,23,42,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(0, 0, z.radius, 0, Math.PI * 2); ctx.fill();
+        const bw = (1 - prog * 0.55) * 28;
+        ctx.fillStyle = z.accent + '55';
+        ctx.fillRect(-bw / 2, -260, bw, 260);
+        ctx.strokeStyle = z.accent;
+        ctx.lineWidth = 2.5;
+        ctx.rotate(time * 3.8);
+        this.drawRunePolygon(ctx, 0, 0, z.radius * (0.65 + prog * 0.35), 6);
+        ctx.strokeStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(0, 0, z.radius * Math.max(0.1, prog), 0, Math.PI * 2); ctx.stroke();
+      } else if (z.kind === 'boss_singularity') {
+        ctx.globalCompositeOperation = 'lighter';
+        const grad = ctx.createRadialGradient(0, 0, 8, 0, 0, z.radius);
+        grad.addColorStop(0, 'rgba(15, 23, 42, 0.95)');
+        grad.addColorStop(0.28, 'rgba(168, 85, 247, 0.72)');
+        grad.addColorStop(0.68, 'rgba(56, 189, 248, 0.25)');
+        grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(0, 0, z.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.rotate(-time * 3.4);
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 3;
+        this.drawRunePolygon(ctx, 0, 0, z.radius * 0.78, 6);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, z.radius * (0.4 + 0.5 * ((time * 1.4) % 1)), 0, Math.PI * 2); ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = '#020617';
+        ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      } else if (z.kind === 'boss_cyclone') {
+        ctx.globalCompositeOperation = 'lighter';
+        const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, z.radius);
+        grad.addColorStop(0, 'rgba(224, 242, 254, 0.85)');
+        grad.addColorStop(0.55, 'rgba(14, 165, 233, 0.45)');
+        grad.addColorStop(1, 'rgba(244, 114, 182, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(0, 0, z.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.rotate(time * 7.5);
+        for (let arm = 0; arm < 3; arm++) {
+          ctx.rotate((Math.PI * 2) / 3);
+          ctx.strokeStyle = arm === 0 ? '#f472b6' : '#38bdf8';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          for (let s = 0; s < 14; s++) {
+            const rad = (s / 14) * z.radius;
+            const a = s * 0.42;
+            if (s === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          }
+          ctx.stroke();
+        }
+      } else if (z.kind === 'boss_laser_wall') {
+        ctx.rotate(z.ang);
+        const half = z.length / 2;
+        const gStart = z.gapPos - z.gapWidth / 2;
+        const gEnd = z.gapPos + z.gapWidth / 2;
+        const elapsed = z.maxLife - z.life;
+        const segs = [[-half, gStart], [gEnd, half]];
+        if (elapsed < z.warnDur) {
+          const pulse = 0.25 + 0.2 * Math.sin(time * 24);
+          ctx.fillStyle = `rgba(232, 121, 249, ${pulse})`;
+          ctx.strokeStyle = '#22d3ee';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([12, 8]);
+          for (const [s0, s1] of segs) {
+            if (s1 <= s0) continue;
+            ctx.fillRect(s0, -14, s1 - s0, 28);
+            ctx.strokeRect(s0, -14, s1 - s0, 28);
+          }
+          ctx.setLineDash([]);
+          ctx.strokeStyle = '#34d399';
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(gStart, 0); ctx.lineTo(gEnd, 0); ctx.stroke();
+        } else {
+          ctx.globalCompositeOperation = 'lighter';
+          for (const [s0, s1] of segs) {
+            if (s1 <= s0) continue;
+            ctx.fillStyle = 'rgba(232, 121, 249, 0.72)';
+            ctx.fillRect(s0, -24, s1 - s0, 48);
+            ctx.fillStyle = 'rgba(34, 211, 238, 0.85)';
+            ctx.fillRect(s0, -12, s1 - s0, 24);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(s0, -5, s1 - s0, 10);
+          }
+        }
+      } else if (z.kind === 'boss_magma') {
+        const prog = 1 - z.life / z.maxLife;
+        ctx.fillStyle = `rgba(249, 115, 22, ${0.18 + prog * 0.35})`;
+        ctx.beginPath(); ctx.arc(0, 0, z.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(250, 204, 21, ${0.25 + prog * 0.45})`;
+        ctx.beginPath(); ctx.arc(0, 0, z.radius * Math.max(0.08, prog), 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, z.radius, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2;
+        ctx.rotate(time * 2.5);
+        this.drawRunePolygon(ctx, 0, 0, z.radius * 0.65, 4);
+      } else if (z.kind === 'boss_vine_ring') {
+        const elapsed = z.maxLife - z.life;
+        const active = elapsed >= z.warnDur;
+        const r = z.radius;
+        const g1 = z.gapAngle;
+        const g2 = z.gapAngle + Math.PI;
+        const span = z.gapSpan;
+        ctx.lineCap = 'round';
+        for (const [a0, a1] of [[g1 + span / 2, g2 - span / 2], [g2 + span / 2, g1 + Math.PI * 2 - span / 2]]) {
+          ctx.strokeStyle = active ? 'rgba(16, 185, 129, 0.92)' : 'rgba(52, 211, 153, 0.45)';
+          ctx.lineWidth = active ? 16 : 8;
+          ctx.beginPath(); ctx.arc(0, 0, r, a0, a1); ctx.stroke();
+          if (active) {
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 3.5;
+            ctx.setLineDash([10, 8]);
+            ctx.beginPath(); ctx.arc(0, 0, r, a0, a1); ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.65)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath(); ctx.arc(0, 0, r, g1 - span / 2, g1 + span / 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, r, g2 - span / 2, g2 + span / 2); ctx.stroke();
+        ctx.setLineDash([]);
       }
       ctx.restore();
     }
@@ -923,6 +1076,59 @@ export class VFXSystem {
       ctx.fillStyle = '#ffffff';
       ctx.fillText(c.title, 342, bandY + 76);
 
+      ctx.restore();
+    }
+
+    // Dramatic Anime "WARNING // BOSS 降临" Arrival Banner!
+    if (this.bossIntro) {
+      const bi = this.bossIntro;
+      const p = bi.t / bi.duration;
+      const slideIn = p < 0.16 ? p / 0.16 : 1;
+      const slideOut = p > 0.80 ? (p - 0.80) / 0.20 : 0;
+      const alpha = (1 - slideOut) * Math.min(1, slideIn * 1.4);
+      const W = ctx.canvas.width;
+      const cy = 228;
+      const bh = 96;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      const bg = ctx.createLinearGradient(0, cy, W, cy);
+      bg.addColorStop(0, 'rgba(15, 4, 12, 0.18)');
+      bg.addColorStop(0.18, 'rgba(24, 6, 18, 0.94)');
+      bg.addColorStop(0.5, 'rgba(88, 12, 36, 0.94)');
+      bg.addColorStop(0.82, 'rgba(24, 6, 18, 0.94)');
+      bg.addColorStop(1, 'rgba(15, 4, 12, 0.18)');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, cy, W, bh);
+
+      const stripeShift = (bi.t * 220) % 44;
+      ctx.fillStyle = '#f43f5e';
+      for (let x = -44 + stripeShift; x < W + 44; x += 44) {
+        ctx.beginPath();
+        ctx.moveTo(x, cy); ctx.lineTo(x + 22, cy); ctx.lineTo(x + 14, cy + 7); ctx.lineTo(x - 8, cy + 7);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(x, cy + bh - 7); ctx.lineTo(x + 22, cy + bh - 7); ctx.lineTo(x + 14, cy + bh); ctx.lineTo(x - 8, cy + bh);
+        ctx.closePath(); ctx.fill();
+      }
+
+      const pulse = 0.72 + 0.28 * Math.sin(bi.t * 18);
+      ctx.textAlign = 'center';
+      ctx.font = '900 13px "Segoe UI", sans-serif';
+      ctx.fillStyle = `rgba(253, 224, 71, ${pulse})`;
+      ctx.fillText(`⚠ WARNING // HIGH-THREAT ANOMALY DETECTED · ${bi.stageName} ⚠`, W / 2, cy + 29);
+
+      ctx.font = '900 32px "Microsoft YaHei", sans-serif';
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 6;
+      ctx.strokeText(bi.name, W / 2, cy + 65);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(bi.name, W / 2, cy + 65);
+
+      ctx.font = '800 13px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = bi.accent;
+      ctx.fillText(`— ${bi.title} · 击破护盾触发 1.8× 过载虚弱 —`, W / 2, cy + 84);
       ctx.restore();
     }
   }

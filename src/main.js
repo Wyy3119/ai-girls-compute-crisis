@@ -1,11 +1,11 @@
 import { SaveManager } from './engine/storage.js?v=21';
-import { SoundEngine } from './engine/audio.js';
-import { AssetStore } from './engine/assets.js?v=19';
-import { InputController } from './engine/input.js?v=20';
-import { GameEngine } from './engine/game.js?v=21';
-import { CoopManager } from './engine/coop.js?v=18';
-import { HudController } from './ui/hud.js?v=20';
-import { ScreenManager } from './ui/screens.js?v=21';
+import { SoundEngine } from './engine/audio.js?v=22';
+import { AssetStore } from './engine/assets.js?v=22';
+import { InputController } from './engine/input.js?v=22';
+import { GameEngine } from './engine/game.js?v=23';
+import { CoopManager } from './engine/coop.js?v=22';
+import { HudController } from './ui/hud.js?v=22';
+import { ScreenManager } from './ui/screens.js?v=23';
 
 // Compatibility polyfill for older mobile Safari / Android WebView / WeChat browsers lacking Canvas roundRect
 if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
@@ -43,6 +43,7 @@ async function bootstrap() {
     onRerollUpgrade: () => screens && screens.rerollLevelUpChoices(),
     onSkill: (slot) => game && game.triggerSkill(slot),
     onDash: () => game && game.triggerDash(),
+    onMarket: () => screens && screens.openBlackMarket?.(),
     onToggleAuto: () => {
       save.data.settings.autoAttack = !save.data.settings.autoAttack;
       save.save();

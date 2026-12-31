@@ -3,7 +3,7 @@
  * Manages waiting room state, join/ready handshake, invite link URLs,
  * Host <-> Client gameplay messages, and graceful disconnect handling.
  */
-import { CoopNetwork, generateRoomCode } from './net.js?v=16';
+import { CoopNetwork, generateRoomCode } from './net.js?v=22';
 import { getCharacterById } from '../data/characters.js?v=15';
 
 export class CoopManager {
@@ -17,11 +17,16 @@ export class CoopManager {
       onStatus: (text) => this.callbacks.onStatus?.(text),
       onPing: (ms, mode) => this.callbacks.onPing?.(ms, mode),
       onDisconnect: () => this.handleDisconnect(),
+      onForegroundResume: () => this.handleForegroundResume(),
     });
 
     this.inRoom = false;
     this.inGame = false;
     this.isHost = false;
+    this.reconnecting = false;
+    this._reconnectTimer = null;
+    this._reconnectAttempts = 0;
+    this._lastHostSeen = 0;
     this.roomCode = '';
     this.stageId = save.data.selectedStage || 'void';
     this.difficultyId = save.data.selectedDifficulty || 'normal';
@@ -139,14 +144,18 @@ export class CoopManager {
       if (!this.inGame) {
         this.broadcastRoomState();
       }
-      // Drop silent guests only after 45s timeout (tolerates mobile backgrounding / WeChat replies!)
+      // Tolerate mobile backgrounding (WeChat / app switch): mark reconnecting after 12s, drop only after 60s!
       const now = Date.now();
       let changed = false;
       for (let i = this.members.length - 1; i >= 0; i--) {
         const m = this.members[i];
         if (m.isHost) continue;
         const last = this._memberLastSeen.get(m.peerId) || now;
-        if (now - last > 45000) {
+        const silentMs = now - last;
+        if (this.inGame && this.game) {
+          this.game.setTeammateReconnecting?.(m.peerId, silentMs > 12000);
+        }
+        if (silentMs > 60000) {
           this.members.splice(i, 1);
           this._memberLastSeen.delete(m.peerId);
           this.net.removePeer(m.peerId);
@@ -257,6 +266,40 @@ export class CoopManager {
     if (!this.inRoom) return;
     if (this.isHost) {
       this._memberLastSeen.set(from, Date.now());
+      if (this.inGame && this.game) this.game.setTeammateReconnecting?.(from, false);
+      if (msg.t === 'rejoin') {
+        const prof = msg.profile || {};
+        let existing = this.members.find((m) => m.peerId === from);
+        if (!existing && this.members.length < 4) {
+          existing = {
+            peerId: from,
+            name: String(prof.name || '好友').slice(0, 12),
+            charId: getCharacterById(prof.charId || 'deepseek').id,
+            outfitId: prof.outfitId || 'default',
+            ready: true,
+            isHost: false,
+          };
+          this.members.push(existing);
+        }
+        if (existing) {
+          this.net.removePeer(from);
+          this.net.startP2PWith(from);
+          if (this.inGame && this.game) {
+            this.game.restoreRejoinedTeammate?.(from, existing);
+          }
+          this.net.sendTo(from, {
+            t: 'rejoin_ok',
+            hostId: this.myPeerId,
+            stageId: this.stageId,
+            difficultyId: this.difficultyId,
+            members: this.members,
+            inGame: this.inGame,
+          }, { reliable: true });
+          this.broadcastRoomState();
+          this.callbacks.onRoomUpdate?.(this.getRoomSnapshot());
+        }
+        return;
+      }
       if (msg.t === 'join') {
         if (this.inGame) {
           this.net.sendTo(from, { t: 'reject', reason: '该房间战斗已在进行中，请等待下一局' }, { reliable: true });
@@ -314,6 +357,21 @@ export class CoopManager {
     }
 
     // ---- GUEST SIDE ----
+    this._lastHostSeen = Date.now();
+    if (msg.t === 'rejoin_ok' || msg.t === 'host_back') {
+      this.net.hostId = msg.hostId || from;
+      this.stageId = msg.stageId || this.stageId;
+      this.difficultyId = msg.difficultyId || this.difficultyId;
+      if (Array.isArray(msg.members)) this.members = msg.members;
+      this.reconnecting = false;
+      this._reconnectAttempts = 0;
+      this.callbacks.onStatus?.('✅ 已重新连接房间');
+      if (this.inGame && this.game?.player) {
+        this.game.vfx?.spawnBanner?.(this.game.player.x, this.game.player.y - 46, '✅ 联机重连成功！', '#4ade80');
+      }
+      this.callbacks.onRoomUpdate?.(this.getRoomSnapshot());
+      return;
+    }
     if (msg.t === 'reject') {
       this.callbacks.onError?.(msg.reason || '无法加入该房间');
       this.leave();
@@ -352,15 +410,92 @@ export class CoopManager {
     }
   }
 
+  handleForegroundResume() {
+    if (!this.inRoom) return;
+    // Mobile browser returned from background / WeChat: check socket health & silently reconnect if stale!
+    const staleHost = !this.isHost && this.inGame && this._lastHostSeen > 0 && (Date.now() - this._lastHostSeen > 5500);
+    if (!this.net.isSocketHealthy() || staleHost) {
+      this.attemptReconnect();
+    } else if (!this.isHost && this.net.hostId) {
+      // Send immediate probe so Host clears any reconnecting stasis tag & refreshes P2P
+      this.net.sendTo(this.net.hostId, { t: 'rejoin', profile: this.getMyProfile(), inGame: this.inGame }, { reliable: true });
+    } else if (this.isHost) {
+      this.net.broadcast({
+        t: 'host_back',
+        hostId: this.myPeerId,
+        stageId: this.stageId,
+        difficultyId: this.difficultyId,
+        members: this.members,
+        inGame: this.inGame,
+      }, { reliable: true });
+    }
+  }
+
   handleDisconnect() {
     if (!this.inRoom) return;
-    const wasInGame = this.inGame;
-    this.leave();
-    this.callbacks.onError?.('联机网络已断开，请重试');
-    if (wasInGame) this.callbacks.onHostLeftMidGame?.();
+    this.attemptReconnect();
+  }
+
+  attemptReconnect() {
+    if (!this.inRoom || this.reconnecting) return;
+    this.reconnecting = true;
+    this._reconnectAttempts = 0;
+    const delays = [800, 1600, 2600, 3800, 5000, 6200];
+
+    const step = async () => {
+      if (!this.inRoom) {
+        this.reconnecting = false;
+        return;
+      }
+      this._reconnectAttempts += 1;
+      const maxTries = delays.length;
+      this.callbacks.onStatus?.(`🔄 后台恢复重连中 (${this._reconnectAttempts}/${maxTries})...`);
+      try {
+        await this.net.reconnect();
+        this.reconnecting = false;
+        this._reconnectAttempts = 0;
+        this._lastHostSeen = Date.now();
+        if (this.isHost) {
+          this.callbacks.onStatus?.('✅ 房主已自动重连');
+          this.net.broadcast({
+            t: 'host_back',
+            hostId: this.myPeerId,
+            stageId: this.stageId,
+            difficultyId: this.difficultyId,
+            members: this.members,
+            inGame: this.inGame,
+          }, { reliable: true });
+          if (this.inGame && this.game?.player) {
+            this.game.vfx?.spawnBanner?.(this.game.player.x, this.game.player.y - 46, '✅ 网络恢复，继续战斗！', '#4ade80');
+          }
+        } else {
+          this.callbacks.onStatus?.('🔄 正在同步房主战局...');
+          this.net.broadcast({ t: 'rejoin', profile: this.getMyProfile(), inGame: this.inGame }, { reliable: true });
+        }
+        this.callbacks.onRoomUpdate?.(this.getRoomSnapshot());
+        return;
+      } catch {
+        if (this._reconnectAttempts >= maxTries || !this.inRoom) {
+          this.reconnecting = false;
+          const wasInGame = this.inGame;
+          this.leave();
+          this.callbacks.onError?.('网络长时间中断，自动重连失败');
+          if (wasInGame) this.callbacks.onHostLeftMidGame?.();
+          return;
+        }
+        this._reconnectTimer = setTimeout(step, delays[this._reconnectAttempts - 1]);
+      }
+    };
+
+    clearTimeout(this._reconnectTimer);
+    this._reconnectTimer = setTimeout(step, 500);
   }
 
   leave() {
+    clearTimeout(this._reconnectTimer);
+    this._reconnectTimer = null;
+    this.reconnecting = false;
+    this._reconnectAttempts = 0;
     clearInterval(this._joinRetryTimer);
     clearInterval(this._heartbeatTimer);
     this._joinRetryTimer = null;

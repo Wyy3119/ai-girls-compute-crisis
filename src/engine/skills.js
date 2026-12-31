@@ -88,24 +88,24 @@ export function fireBasicAttack(game, aimAngle) {
         shape: 'prism',
       });
     }
-    // Every 3rd attack (or every 2nd with 多模态高频共振!): Multimodal Resonance chain wave!
-    const resInterval = p.gemFastRes > 0 ? 2 : 3;
+    // Every 3rd attack (or every 2nd with 多模态高频共振 / 超武量子视界!): Multimodal Resonance chain wave!
+    const resInterval = (p.gemFastRes > 0 || p.evoGemHorizon) ? 2 : 3;
     if (p.attackCounter % resInterval === 0) {
       game.spawnPlayerBullet({
         x: p.x,
         y: p.y,
-        vx: Math.cos(aimAngle) * 720,
-        vy: Math.sin(aimAngle) * 720,
-        radius: 15,
-        dmg: baseDmg * 1.25,
-        color: '#a5f3fc',
+        vx: Math.cos(aimAngle) * 760,
+        vy: Math.sin(aimAngle) * 760,
+        radius: p.evoGemHorizon ? 19 : 15,
+        dmg: baseDmg * (p.evoGemHorizon ? 1.65 : 1.25),
+        color: p.evoGemHorizon ? '#fde047' : '#a5f3fc',
         secondary: '#818cf8',
-        pierce: 3 + p.pierce,
+        pierce: (p.evoGemHorizon ? 5 : 3) + p.pierce,
         ricochet: p.ricochet || 0,
-        life: 0.82,
+        life: 0.86,
         shape: 'wave',
         forceChain: true,
-        chainJumps: 3 + (p.gemFastRes || 0) * 2,
+        chainJumps: (p.evoGemHorizon ? 6 : 3) + (p.gemFastRes || 0) * 2,
       });
     }
     p.resource = Math.min(100, p.resource + 5);
@@ -215,23 +215,28 @@ export function grantClaudePages(game, count = 1) {
       '#fde047'
     );
     game.audio.playSkill('e');
-    // Launch celebratory golden quill volley (6 quills)
+    // Launch celebratory golden quill volley (10 quills + bullet clear pulse when 超武宪法圣典终章 unlocked!)
     const atk = game.getPlayerAttackPower() * (1 + p.claudeSeals * 0.08);
-    for (let i = 0; i < 6; i++) {
-      const ang = (i / 6) * Math.PI * 2;
+    const quillCount = p.evoClaudeCodex ? 10 : 6;
+    if (p.evoClaudeCodex) {
+      game.enemyBullets = game.enemyBullets.filter((b) => Math.hypot(b.x - p.x, b.y - p.y) > 270);
+      game.vfx.spawnRing(p.x, p.y, { startR: 20, endR: 270, color: '#fde047', fill: '#fb923c', lineWidth: 6, duration: 0.48, runes: true });
+    }
+    for (let i = 0; i < quillCount; i++) {
+      const ang = (i / quillCount) * Math.PI * 2;
       game.spawnPlayerBullet({
         x: p.x,
         y: p.y,
-        vx: Math.cos(ang) * 610,
-        vy: Math.sin(ang) * 610,
-        radius: 9,
-        dmg: atk * 0.9,
+        vx: Math.cos(ang) * 630,
+        vy: Math.sin(ang) * 630,
+        radius: p.evoClaudeCodex ? 10 : 9,
+        dmg: atk * (p.evoClaudeCodex ? 1.15 : 0.9),
         color: '#fde047',
         secondary: '#fb923c',
-        pierce: 1,
-        life: 1.0,
+        pierce: p.evoClaudeCodex ? 2 : 1,
+        life: 1.05,
         shape: 'page',
-        homing: 4.2,
+        homing: 4.5,
       });
     }
   }
@@ -261,6 +266,7 @@ export function castSkill(game, slot, aimAngle) {
   if (slot === 'r') {
     game.vfx.triggerCutIn(p.char, skill.fullName, game.getPlayerPortrait());
     game.vfx.triggerFeedback(game.feedback, { heavy: true, shake: 8.5, vibrateMs: 32, priority: 'event' });
+    game.sayCharLine?.('ult', p, true);
   }
 
   const cid = p.char.id;
@@ -268,7 +274,7 @@ export function castSkill(game, slot, aimAngle) {
   const dmgBase = game.getPlayerAttackPower() * p.skillDmgMult * sealBonus;
   const aoe = p.aoeMult;
 
-  game.setSkillShowcase(skill.fullName, `${p.char.outfit} · ${game.save.data.settings.autoAttack ? '自动普攻' : '手动普攻'}`);
+  game.setSkillShowcase(skill.fullName, p.char.outfit);
 
   // ---------------- 01 GPT 白龙娘 ----------------
   if (cid === 'gpt') {
@@ -291,17 +297,17 @@ export function castSkill(game, slot, aimAngle) {
           game.damageEnemy(e, dmgBase * (p.dragonTurbo ? 4.2 : 3.2) * ovMult, { forceCrit: overloaded, heavy: true, skill: true, color: '#7dd3fc' });
         }
       }
-      // GPT Exclusive: 多头注意力光束 (+2 angled starlight beams per stack!)
-      if (p.gptMultiBeam > 0) {
-        const offsets = p.gptMultiBeam >= 2 ? [-0.30, -0.16, 0.16, 0.30] : [-0.21, 0.21];
+      // GPT Exclusive: 多头注意力光束 / 超武棱镜终焉死光
+      if (p.gptMultiBeam > 0 || p.evoGptPrism) {
+        const offsets = (p.gptMultiBeam >= 2 || p.evoGptPrism) ? [-0.30, -0.15, 0.15, 0.30] : [-0.21, 0.21];
         for (const off of offsets) {
           const sa = aimAngle + off;
-          const sx2 = p.x + Math.cos(sa) * (beamLen * 0.85);
-          const sy2 = p.y + Math.sin(sa) * (beamLen * 0.85);
-          game.vfx.spawnBeam(p.x, p.y, sx2, sy2, { color: '#c4b5fd', coreColor: '#ffffff', width: 18 * ovAoe, duration: 0.3 });
+          const sx2 = p.x + Math.cos(sa) * (beamLen * (p.evoGptPrism ? 0.96 : 0.85));
+          const sy2 = p.y + Math.sin(sa) * (beamLen * (p.evoGptPrism ? 0.96 : 0.85));
+          game.vfx.spawnBeam(p.x, p.y, sx2, sy2, { color: p.evoGptPrism ? '#fde047' : '#c4b5fd', coreColor: '#ffffff', width: (p.evoGptPrism ? 24 : 18) * ovAoe, duration: 0.34 });
           for (const e of game.enemies) {
-            if (pointToSegmentDist(e.x, e.y, p.x, p.y, sx2, sy2) <= 28 * ovAoe + e.radius) {
-              game.damageEnemy(e, dmgBase * 2.15 * ovMult, { forceCrit: overloaded, skill: true, color: '#c4b5fd' });
+            if (pointToSegmentDist(e.x, e.y, p.x, p.y, sx2, sy2) <= (p.evoGptPrism ? 34 : 28) * ovAoe + e.radius) {
+              game.damageEnemy(e, dmgBase * (p.evoGptPrism ? 2.75 : 2.15) * ovMult, { forceCrit: overloaded || !!p.evoGptPrism, skill: true, color: '#fde047' });
             }
           }
         }

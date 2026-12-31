@@ -1,10 +1,58 @@
 import { getCharacterById, resolveCharacterWithOutfit } from '../data/characters.js?v=15';
-import { getStageById } from '../data/stages.js?v=19';
-import { UPGRADES, rollUpgradeChoices } from '../data/upgrades.js?v=10';
-import { VFXSystem } from './vfx.js?v=13';
-import { fireBasicAttack, castSkill, grantClaudePages } from './skills.js?v=13';
-import { createEnemy, createBoss, updateEnemyAI, renderEnemy } from './enemies.js?v=16';
-import { WorldMap } from './world.js?v=19';
+import { getStageById } from '../data/stages.js?v=22';
+import { UPGRADES, rollUpgradeChoices } from '../data/upgrades.js?v=22';
+import { VFXSystem } from './vfx.js?v=22';
+import { fireBasicAttack, castSkill, grantClaudePages } from './skills.js?v=22';
+import { createEnemy, createBoss, updateEnemyAI, renderEnemy } from './enemies.js?v=22';
+import { WorldMap } from './world.js?v=22';
+
+const VOICE_LINES = {
+  gpt: {
+    ult: ['额度重置！算力全开！', '全功率输出，审判降临！'],
+    boss: ['高危 Boss 出现，准备集火破盾！', '龙娘军团，锁定首领！'],
+    shield_break: ['护盾粉碎！趁虚弱一波带走！', '过载破防，火力全开！'],
+    boss_kill: ['算力吞噬体清除完毕！', '漂亮！不愧是满血版本！'],
+    combo: ['连击破百，推理加速！', '算力丝滑到飞起！'],
+    evo: ['超武进化完成 · 棱镜终焉！'],
+    revive: ['额度共享，拉你起来！'],
+  },
+  deepseek: {
+    ult: ['干饭时间到！吞海巨鲸！', '低成本高吞吐，全屏清空！'],
+    boss: ['哇，好大一条鱼！我要开动了！', '大家伙来了，先敲碎护盾！'],
+    shield_break: ['破防啦！大口干饭输出！', '护盾没了，巨鲸贴脸！'],
+    boss_kill: ['吃饱喝足，满载而归！', '轻松拿捏，下一位！'],
+    combo: ['干饭停不下来啦！', '吞吐量拉满！'],
+    evo: ['超武进化 · 深海黑洞鲸潮！'],
+    revive: ['别躺着啦，起来一起干饭！'],
+  },
+  gemini: {
+    ult: ['百万上下文展开 · 银河星雨！', '多模态共鸣，全图覆盖！'],
+    boss: ['扫描到巨型异常，准备破盾！', '看我量子闪现秀它一脸！'],
+    shield_break: ['防火墙击穿！全弹幕齐射！', '破盾成功，伤害翻倍！'],
+    boss_kill: ['任务达成，猫猫优雅收工~', '处理完毕，零延迟！'],
+    combo: ['连击飙升，喵速全开！', '节奏太顺手啦！'],
+    evo: ['超武进化 · 量子视界矩阵！'],
+    revive: ['量子拉回，站稳咯！'],
+  },
+  grok: {
+    ult: ['血月降临！全都给我燃起来！', '哈哈！今天谁都别想跑！'],
+    boss: ['哟，大个子？正好拿来试斧头！', '来吧！看我劈碎你的壳！'],
+    shield_break: ['壳碎了！就这？继续砍！', '哈哈破防了，双倍暴击伺候！'],
+    boss_kill: ['不堪一击，下一个！', '爽！还有更能打的吗？'],
+    combo: ['狂暴连斩，根本停不下来！', '暴击数字看着真解压！'],
+    evo: ['超武进化 · 猩红灾厄审判！'],
+    revive: ['喂，快爬起来接着爽！'],
+  },
+  claude: {
+    ult: ['宪法裁决：绝对领域封禁！', '秩序重塑，圣典制裁！'],
+    boss: ['检测到严重违规实体，准备破盾。', '请保持优雅，先瓦解其护盾。'],
+    shield_break: ['护盾已瓦解，立即执行裁决！', '违规破防，全额输出！'],
+    boss_kill: ['异常实体已妥善处理。', '秩序恢复，茶会继续。'],
+    combo: ['条理清晰，连击百发百中。', '完美的节奏掌控。'],
+    evo: ['超武进化 · 宪法圣典终章！'],
+    revive: ['请振作，由我为你护航。'],
+  },
+};
 
 export const DIFFICULTY_MODES = {
   normal: { id: 'normal', label: '标准挑战', hpMult: 0.88, bossHp: 0.88, dmg: 0.88, bulletSpd: 0.94, spawnRate: 0.95, crystalMult: 1.0 },
@@ -231,6 +279,20 @@ export class GameEngine {
       claudePageSplit: 0,
       claudeMobileSanc: false,
       claudeSealAuto: 0,
+      evoGptPrism: false,
+      evoDsWhale: false,
+      evoWhaleTimer: 0,
+      evoGemHorizon: false,
+      evoGrokCalamity: false,
+      evoGrokTimer: 0,
+      evoClaudeCodex: false,
+      evoStarfall: false,
+      evoStarfallTimer: 0,
+      evoZeroStorm: false,
+      evoThunderlord: false,
+      bubble: null,
+      _lastBarkAt: 0,
+      reconnecting: false,
       upgradeStacks: {},
       netInput: { mx: 0, my: 0, aim: 0, fire: false, auto: true },
       walkPhase: 0,
@@ -412,6 +474,44 @@ export class GameEngine {
     this.vfx.spawnBanner(this.player.x, this.player.y - 46, `⚠️ 队友 ${tm.displayName} 离开了战斗`, '#fbbf24');
   }
 
+  setTeammateReconnecting(peerId, flag) {
+    const tm = this.teammates.get(peerId);
+    if (!tm) return;
+    tm.reconnecting = !!flag;
+    if (flag) {
+      // Protect briefly-backgrounded teammate so they don't instantly die while reconnecting!
+      tm.levelUpShield = Math.max(tm.levelUpShield || 0, 2.5);
+      tm.netInput.mx = 0;
+      tm.netInput.my = 0;
+    }
+  }
+
+  restoreRejoinedTeammate(peerId, member) {
+    let tm = this.teammates.get(peerId);
+    if (!tm && this.player) {
+      const meta = this.save.getMetaBonuses();
+      tm = this.createPlayerActor(member.charId, member.outfitId, meta, {
+        peerId,
+        displayName: member.name,
+        spawnDx: 64,
+        spawnDy: 0,
+      });
+      tm.x = this.player.x + 64;
+      tm.y = this.player.y;
+      tm.level = Math.max(1, this.player.level);
+      this.teammates.set(peerId, tm);
+      this.assets.ensureLoaded(`sprite:${member.charId}`);
+      this.assets.ensureLoaded(`sprite:${member.charId}:${member.outfitId || 'default'}`);
+    }
+    if (tm) {
+      tm.reconnecting = false;
+      tm.invuln = Math.max(tm.invuln || 0, 2.5);
+      tm.levelUpShield = Math.max(tm.levelUpShield || 0, 2.5);
+      this.vfx.spawnBanner(tm.x, tm.y - 48, `✅ ${tm.displayName} 重连归队!`, '#4ade80');
+      this.showSpeechBubble(tm, '我回来啦！继续打！', '#4ade80', 2.4, true);
+    }
+  }
+
   setSkillShowcase(title, sub) {
     this.showcase.title = title;
     this.showcase.sub = sub;
@@ -459,7 +559,85 @@ export class GameEngine {
       this.rafId = null;
     }
     this.input?.clear?.();
+    this.audio.setBossMode?.(false);
     this.audio.stopBgm();
+  }
+
+  showSpeechBubble(actor, text, color = null, dur = 2.4, isEmote = false) {
+    if (!actor || !text) return;
+    actor.bubble = {
+      text,
+      color: color || actor.char?.primaryColor || '#7dd3fc',
+      t: 0,
+      dur,
+      isEmote,
+    };
+  }
+
+  sayCharLine(eventKey, actor = this.player, force = false) {
+    const p = actor || this.player;
+    if (!p) return;
+    const now = this.time;
+    if (!force && now - (p._lastBarkAt || 0) < 5.5) return;
+    const pool = VOICE_LINES[p.char?.id]?.[eventKey];
+    if (!pool || pool.length === 0) return;
+    p._lastBarkAt = now;
+    const line = pool[Math.floor(Math.random() * pool.length)];
+    this.showSpeechBubble(p, line, p.char?.primaryColor || '#7dd3fc', 2.4, false);
+  }
+
+  sendCoopEmote(icon, text) {
+    const p = this.player;
+    if (!p || this.state !== 'playing') return;
+    const label = `${icon} ${text}`;
+    this.showSpeechBubble(p, label, '#fde047', 2.8, true);
+    this.audio.playEmotePing?.();
+    this.vfx.spawnRing(p.x, p.y, { startR: 16, endR: 92, color: '#fde047', lineWidth: 3.5, duration: 0.42 });
+    if (this.netMode !== 'solo' && this.coop?.net?.connected) {
+      this.coop.net.broadcast({ t: 'emote', icon, text, fromName: p.displayName || p.char.name }, { reliable: true });
+    }
+  }
+
+  buyBlackMarketItem(itemId) {
+    const p = this.player;
+    const m = this.world?.merchant;
+    if (!p || !m) return { ok: false, msg: '黑市商人已离开' };
+    const catalog = {
+      heal: { cost: 35, name: '应急修复包' },
+      reroll: { cost: 30, name: '命运骰子' },
+      card: { cost: 65, name: '黑市高阶强化' },
+      chip: { cost: 85, name: '超频增幅芯片' },
+    };
+    const item = catalog[itemId];
+    if (!item) return { ok: false, msg: '商品不存在' };
+    if (this.gold < item.cost) return { ok: false, msg: `金币不足（需要 ${item.cost} 金币）` };
+    this.gold -= item.cost;
+    this.audio.playPickup(true);
+
+    if (itemId === 'heal') {
+      const healAmt = Math.round(p.maxHp * 0.5);
+      p.hp = Math.min(p.maxHp, p.hp + healAmt);
+      p.shield = Math.min(p.maxShield + 90, p.shield + 45);
+      this.vfx.spawnDamageNumber(p.x, p.y - 30, healAmt, { heal: true, fb: this.feedback });
+      this.vfx.spawnRing(p.x, p.y, { startR: 16, endR: 130, color: '#34d399', duration: 0.42 });
+      return { ok: true, msg: '已回复 50% 生命并获得 +45 护盾！' };
+    }
+    if (itemId === 'reroll') {
+      p.rerolls = (p.rerolls || 0) + 2;
+      this.vfx.spawnBanner(p.x, p.y - 42, '🎲 获得 +2 次强化刷新机会！', '#fde047');
+      return { ok: true, msg: '获得 +2 次强化刷新机会！' };
+    }
+    if (itemId === 'chip') {
+      p.atkMult += 0.16;
+      p.critRate = Math.min(0.95, p.critRate + 0.06);
+      this.vfx.spawnRing(p.x, p.y, { startR: 16, endR: 145, color: '#fbbf24', duration: 0.45, runes: true });
+      this.vfx.spawnBanner(p.x, p.y - 42, '👑 超频芯片载入 · 攻击+16% 暴击+6%!', '#fde047');
+      return { ok: true, msg: '本局攻击 +16%、暴击 +6%！' };
+    }
+    if (itemId === 'card') {
+      return { ok: true, openUpgrade: true, msg: '正在抽取黑市高阶强化卡...' };
+    }
+    return { ok: false, msg: '交易失败' };
   }
 
   pause() {
@@ -705,24 +883,41 @@ export class GameEngine {
   spawnBossEncounter() {
     const p = this.player;
     const ang = p.aimAngle || 0;
-    const bx = Math.max(this.arena.left + 120, Math.min(this.arena.right - 120, p.x + Math.cos(ang) * 430));
-    const by = Math.max(this.arena.top + 120, Math.min(this.arena.bottom - 120, p.y + Math.sin(ang) * 320));
+    const bx = Math.max(this.arena.left + 140, Math.min(this.arena.right - 140, p.x + Math.cos(ang) * 430));
+    const by = Math.max(this.arena.top + 140, Math.min(this.arena.bottom - 140, p.y + Math.sin(ang) * 320));
+
+    // Clean Boss Duel Stage: Vaporize excess regular mobs (keep max 2 stragglers) so Boss summons take center stage!
+    let keptRegular = 0;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const m = this.enemies[i];
+      if (m.isBoss || m.isElite) continue;
+      if (keptRegular < 2 && Math.hypot(m.x - p.x, m.y - p.y) < 380) {
+        keptRegular += 1;
+        continue;
+      }
+      this.vfx.spawnParticles(m.x, m.y, { count: 4, color: this.stage.accentColor, speedMax: 120, sizeMax: 3.5 });
+      this.enemies.splice(i, 1);
+    }
+
     const bossCfg = { ...this.difficultyCfg, bossHp: (this.difficultyCfg.bossHp || 1) * (this.coopScale || 1) };
     const boss = createBoss(this.stage, this.nextBossTier, bx, by, bossCfg);
     this.enemies.push(boss);
     this.nextBossTier += 1;
-    this.nextBossTime = this.elapsed + 80;
+    this.nextBossTime = this.elapsed + 85;
     this.bossWarnText = `⚠️ ${boss.name} 降临!`;
     this.bossWarnTimer = 2.6;
     this.audio.playBossWarn();
-    this.vfx.flashScreen(boss.color, 0.28);
-    this.vfx.spawnRing(bx, by, { startR: 25, endR: 290, color: boss.accent, lineWidth: 7, duration: 0.75, runes: true });
+    this.audio.setBossMode?.(true);
+    this.vfx.triggerBossIntro?.(boss, this.stage);
+    this.vfx.flashScreen(boss.color, 0.30);
+    this.vfx.spawnRing(bx, by, { startR: 25, endR: 340, color: boss.accent, fill: boss.color, lineWidth: 8, duration: 0.8, runes: true });
     this.vfx.triggerFeedback(this.feedback, { heavy: true, shake: 9.5, priority: 'event' });
+    this.sayCharLine('boss', p, true);
   }
 
-  triggerBonusUpgradeModal(customSub) {
-    const choices = rollUpgradeChoices(this.player, 3);
-    if (choices.length > 0 && this.state === 'playing') {
+  triggerBonusUpgradeModal(customSub, opts = {}) {
+    const choices = rollUpgradeChoices(this.player, 3, opts);
+    if (choices.length > 0 && (this.state === 'playing' || this.state === 'paused')) {
       this.state = 'levelup';
       this.callbacks.onLevelUp(choices, this.player, customSub);
     } else {
@@ -741,15 +936,39 @@ export class GameEngine {
     let dmg = rawAmount * (isCrit ? (p.critDmg + grokFuryCritBonus) : 1) * (0.94 + Math.random() * 0.12);
     if (e.isBoss || e.isElite) dmg *= p.bossDmgMult;
     if ((e.auditTimer || 0) > 0) dmg *= 1.25;
+    if (e.isBoss && (e.staggerTimer || 0) > 0) dmg *= 1.8;
     if (p.executeMult > 0 && e.hp / e.maxHp < 0.38) dmg *= (1 + p.executeMult);
     // Soft single-hit resilience on Bosses so multi-phase Boss fights stay exciting and can't be 1-shotted
     if (e.isBoss) {
-      const cap = e.maxHp * 0.11;
+      const cap = e.maxHp * (e.staggerTimer > 0 ? 0.14 : 0.10);
       if (dmg > cap) dmg = cap + (dmg - cap) * 0.35;
     }
     dmg = Math.max(1, Math.round(dmg));
 
-    e.hp -= dmg;
+    // Breakable Boss Compute Shield Absorption & 4.5s Overload Stagger!
+    let hitShield = false;
+    if (e.isBoss && (e.shield || 0) > 0) {
+      hitShield = true;
+      const shDmg = Math.round(dmg * (skill || heavy ? 1.35 : 1.0));
+      e.shield -= shDmg;
+      if (e.shield <= 0) {
+        const overflow = Math.max(0, -e.shield);
+        e.shield = 0;
+        e.staggerTimer = 4.5;
+        e.activeAttack = null;
+        if (overflow > 0) e.hp -= Math.round(overflow * 0.6);
+        this.enemyBullets = this.enemyBullets.filter((b) => Math.hypot(b.x - e.x, b.y - e.y) > 340);
+        this.audio.playShieldBreak?.();
+        this.vfx.flashScreen('#38bdf8', 0.36);
+        this.vfx.spawnRing(e.x, e.y, { startR: e.radius, endR: 340, color: '#38bdf8', fill: '#fde047', lineWidth: 9, duration: 0.68, runes: true });
+        this.vfx.spawnParticles(e.x, e.y, { count: 44, color: '#38bdf8', secondaryColor: '#fde047', speedMax: 360, shape: 'star' });
+        this.vfx.spawnBanner(e.x, e.y - e.radius - 32, '💥 护盾击破 · 过载虚弱 (受伤 ×1.8) 4.5s!', '#fde047');
+        this.vfx.triggerFeedback(this.feedback, { heavy: true, shake: 10, hitstop: 0.055, vibrateMs: 42, priority: 'event' });
+        this.sayCharLine('shield_break', p, true);
+      }
+    } else {
+      e.hp -= dmg;
+    }
     if (this.feedback.hitFlash) e.hitFlash = 0.09;
     // Tactile hit knockback on regular enemies
     if (!e.isBoss) {
@@ -763,6 +982,9 @@ export class GameEngine {
     this.combo += 1;
     this.comboTimer = 3.2;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+    if (this.combo === 100 || this.combo === 250) {
+      this.sayCharLine('combo', p, false);
+    }
     if (p.char.id === 'gpt' && this.combo % 15 === 0) {
       this.spawnDragonDrones(1);
     }
@@ -791,7 +1013,7 @@ export class GameEngine {
     this.vfx.spawnDamageNumber(e.x, e.y - e.radius * 0.6, dmg, {
       crit: isCrit,
       heavy,
-      color: color || null,
+      color: hitShield ? '#38bdf8' : (e.isBoss && e.staggerTimer > 0 ? '#fde047' : (color || null)),
       fb: this.feedback,
     });
 
@@ -818,10 +1040,14 @@ export class GameEngine {
           this.damageEnemy(other, rawAmount * 0.45, { noChain: true });
         }
       }
-      if ((p.resource >= 75 || p.bloodMoonTimer > 0) && p.critHealCd <= 0) {
-        const heal = p.bloodMoonTimer > 0 ? 8 : 4;
+      if ((p.resource >= 75 || p.bloodMoonTimer > 0 || p.evoGrokCalamity) && p.critHealCd <= 0) {
+        const heal = p.evoGrokCalamity ? 10 : p.bloodMoonTimer > 0 ? 8 : 4;
         p.hp = Math.min(p.maxHp, p.hp + heal);
         p.critHealCd = 0.2;
+      }
+      if (p.evoGrokCalamity && !noChain && Math.random() < 0.45) {
+        this.vfx.spawnLightning(e.x + (Math.random() - 0.5) * 35, e.y - 260, e.x, e.y, { color: '#f43f5e', duration: 0.22, width: 4 });
+        this.damageEnemy(e, rawAmount * 0.65, { noChain: true, color: '#fb7185' });
       }
     }
 
@@ -958,11 +1184,16 @@ export class GameEngine {
 
     if (e.isBoss) {
       this.bossesDefeated += 1;
+      this.audio.setBossMode?.(false);
       this.audio.playBossDefeat();
+      // Clear lingering Boss-specific hazard zones so victory feels clean!
+      const bossZones = new Set(['boss_summon_portal', 'boss_singularity', 'boss_cyclone', 'boss_laser_wall', 'boss_magma', 'boss_vine_ring']);
+      this.vfx.zones = this.vfx.zones.filter((z) => !bossZones.has(z.kind));
       this.vfx.flashScreen('#fde047', 0.42);
       this.vfx.spawnRing(e.x, e.y, { startR: 25, endR: 380, color: '#fde047', lineWidth: 8, duration: 0.85, runes: true });
       this.vfx.spawnBanner(e.x, e.y - 30, `🏆 击破 ${e.name}!`, '#fde047');
       this.vfx.triggerFeedback(this.feedback, { heavy: true, shake: 11, hitstop: 0.06, vibrateMs: 50, priority: 'event' });
+      this.sayCharLine('boss_kill', this.player, true);
       if (this.bossesDefeated >= 3 && !this.victoryShown && !this.endlessMode) {
         this.victoryShown = true;
         this.endRun(true);
@@ -1140,7 +1371,16 @@ export class GameEngine {
     upgrade.apply(p, this);
     p.invuln = Math.max(p.invuln || 0, 0.45);
     p.levelUpShield = Math.min(p.levelUpShield || 0, 0.8);
-    this.vfx.spawnBanner(p.x, p.y - 36, `✨ ${upgrade.name}`, '#fde047');
+    if (upgrade.isEvolution) {
+      this.audio.playEvolution?.();
+      this.vfx.flashScreen('#fde047', 0.34);
+      this.vfx.spawnRing(p.x, p.y, { startR: 18, endR: 280, color: '#fde047', fill: '#a855f7', lineWidth: 8, duration: 0.72, runes: true });
+      this.vfx.spawnParticles(p.x, p.y, { count: 44, color: '#fde047', secondaryColor: '#c084fc', speedMax: 320, shape: 'star' });
+      this.vfx.spawnBanner(p.x, p.y - 48, `🌟 超武进化完成 · ${upgrade.name}!`, '#fde047');
+      this.sayCharLine('evo', p, true);
+    } else {
+      this.vfx.spawnBanner(p.x, p.y - 36, `✨ ${upgrade.name}`, '#fde047');
+    }
     if (this.netMode === 'solo') this.resume();
     else this.input?.onResumeGameplay?.();
   }
@@ -1542,27 +1782,110 @@ export class GameEngine {
       }
     }
 
-    // Update Frost Aura upgrade
+    // Update Frost Aura upgrade (+ 超武 · 绝对零度风暴!)
     if (p.frostAuraLevel > 0) {
       p.frostTick -= dt;
       if (p.frostTick <= 0) {
-        p.frostTick = 0.45;
-        const r = (105 + p.frostAuraLevel * 22) * p.aoeMult;
+        p.frostTick = p.evoZeroStorm ? 0.36 : 0.45;
+        const r = (105 + p.frostAuraLevel * 22 + (p.evoZeroStorm ? 55 : 0)) * p.aoeMult;
+        if (p.evoZeroStorm) {
+          this.vfx.spawnRing(p.x, p.y, { startR: 25, endR: r, color: '#7dd3fc', lineWidth: 3.5, duration: 0.34 });
+        }
         for (const e of this.enemies) {
           if (Math.hypot(e.x - p.x, e.y - p.y) <= r + e.radius) {
-            e.slowTimer = Math.max(e.slowTimer, 1.4);
-            this.damageEnemy(e, this.getPlayerAttackPower() * 0.34 * p.frostAuraLevel, { noChain: true });
+            e.slowTimer = Math.max(e.slowTimer, p.evoZeroStorm ? 2.4 : 1.4);
+            this.damageEnemy(e, this.getPlayerAttackPower() * (p.evoZeroStorm ? 0.58 : 0.34) * p.frostAuraLevel, { noChain: true, color: '#7dd3fc' });
           }
         }
       }
     }
 
-    // Update Persistent Zones (Whirlpool, Sanctuary, Bomb warnings)
+    // Tick character speech bubbles across all players
+    for (const pl of this.getAllPlayers()) {
+      if (pl.bubble) {
+        pl.bubble.t += dt;
+        if (pl.bubble.t >= pl.bubble.dur) pl.bubble = null;
+      }
+    }
+
+    // ===== MYTHIC WEAPON EVOLUTION PASSIVE CYCLES =====
+    if (p.evoDsWhale && !p.downed) {
+      p.evoWhaleTimer = (p.evoWhaleTimer ?? 1.5) - dt;
+      if (p.evoWhaleTimer <= 0 && this.enemies.length > 0) {
+        p.evoWhaleTimer = 4.2;
+        const target = this.findNearestEnemy(p.x, p.y, 680) || this.enemies[0];
+        const ang = Math.atan2(target.y - p.y, target.x - p.x);
+        const sx = p.x - Math.cos(ang) * 160;
+        const sy = p.y - Math.sin(ang) * 160;
+        const ex = p.x + Math.cos(ang) * 520;
+        const ey = p.y + Math.sin(ang) * 520;
+        this.vfx.spawnSpectralWhale(sx, sy, ex, ey, '#38bdf8', '#f472b6');
+        this.audio.playSkill('q');
+        const wDmg = this.getPlayerAttackPower() * 3.1;
+        for (const e of this.enemies) {
+          if (Math.hypot(e.x - target.x, e.y - target.y) <= 230 + e.radius) {
+            this.damageEnemy(e, wDmg, { forceCrit: true, heavy: true, skill: true, color: '#38bdf8' });
+          }
+        }
+      }
+    }
+    if (p.evoGrokCalamity && !p.downed) {
+      p.evoGrokTimer = (p.evoGrokTimer ?? 1.6) - dt;
+      if (p.evoGrokTimer <= 0 && this.enemies.length > 0) {
+        p.evoGrokTimer = 3.2;
+        const t = this.findNearestEnemy(p.x, p.y, 520) || this.enemies[0];
+        const a = Math.atan2(t.y - p.y, t.x - p.x);
+        for (const off of [-0.28, 0.28]) {
+          this.spawnPlayerBullet({
+            x: p.x, y: p.y, vx: Math.cos(a + off) * 840, vy: Math.sin(a + off) * 840,
+            radius: 22, dmg: this.getPlayerAttackPower() * 2.1,
+            color: '#f43f5e', secondary: '#fde047', pierce: 4, life: 0.78, shape: 'crescent',
+          });
+        }
+      }
+    }
+    if (p.evoStarfall && !p.downed) {
+      p.evoStarfallTimer = (p.evoStarfallTimer ?? 1.2) - dt;
+      if (p.evoStarfallTimer <= 0 && this.enemies.length > 0) {
+        p.evoStarfallTimer = 3.4;
+        // Lock onto highest-HP threat (Boss/Elite first!)
+        let best = null;
+        for (const e of this.enemies) {
+          if (e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 760 && (!best || e.hp > best.hp)) best = e;
+        }
+        if (best) {
+          this.vfx.spawnBeam(best.x + 40, best.y - 420, best.x, best.y, { color: '#fde047', coreColor: '#ffffff', width: 32, duration: 0.34 });
+          this.vfx.spawnRing(best.x, best.y, { startR: 15, endR: 165, color: '#c084fc', fill: '#fde047', lineWidth: 6, duration: 0.45, runes: true });
+          this.audio.playHit(true, true);
+          const sfDmg = this.getPlayerAttackPower() * 3.6;
+          for (const e of this.enemies) {
+            if (Math.hypot(e.x - best.x, e.y - best.y) <= 165 + e.radius) {
+              this.damageEnemy(e, sfDmg, { forceCrit: true, heavy: true, skill: true, color: '#fde047' });
+            }
+          }
+        }
+      }
+    }
+
+    // Update Persistent Zones (Whirlpool, Sanctuary, Bomb warnings + Boss Biome Hazard Zones!)
     for (let i = this.vfx.zones.length - 1; i >= 0; i--) {
+      if (i >= this.vfx.zones.length) i = this.vfx.zones.length - 1;
+      if (i < 0) break;
       const z = this.vfx.zones[i];
+      if (!z) continue;
       z.life -= dt;
       if (z.kind === 'whirlpool') {
         z.tickTimer -= dt;
+        // DeepSeek 超武 · 深海黑洞鲸潮: whirlpool absorbs enemy bullets into Shield!
+        if (p.evoDsWhale) {
+          for (let bi = this.enemyBullets.length - 1; bi >= 0; bi--) {
+            const eb = this.enemyBullets[bi];
+            if (Math.hypot(eb.x - z.x, eb.y - z.y) <= z.radius + 14) {
+              this.enemyBullets.splice(bi, 1);
+              p.shield = Math.min(p.maxShield + 95, p.shield + 2);
+            }
+          }
+        }
         const pullSpd = 145 * (z.pullScale || 1);
         for (const e of this.enemies) {
           const d = Math.hypot(e.x - z.x, e.y - z.y);
@@ -1659,8 +1982,115 @@ export class GameEngine {
             this.damagePlayer(z.dmg, z.x, z.y, tp);
           }
         }
+      } else if (z.kind === 'boss_summon_portal' && z.life <= 0) {
+        // Boss portal bursts open to summon a themed escort minion!
+        const scale = (1 + this.elapsed / 100) * this.difficultyCfg.hpMult;
+        const m = createEnemy(z.minionType || 'swarmer', z.x, z.y, this.stage, scale, this.difficultyCfg.dmg);
+        this.enemies.push(m);
+        this.vfx.spawnRing(z.x, z.y, { startR: 10, endR: 62, color: z.accent || '#38bdf8', lineWidth: 4, duration: 0.35 });
+        this.vfx.spawnParticles(z.x, z.y, { count: 12, color: z.color || '#a855f7', secondaryColor: '#ffffff', speedMax: 180, shape: 'star' });
+      } else if (z.kind === 'boss_singularity') {
+        // Void Boss gravity well pulls alive players gently & collapses into void shards!
+        for (const tp of this.getAlivePlayers()) {
+          const dx = z.x - tp.x;
+          const dy = z.y - tp.y;
+          const d = Math.hypot(dx, dy) || 1;
+          if (d <= z.radius + 40 && tp.dashTimer <= 0) {
+            tp.x += (dx / d) * 105 * dt;
+            tp.y += (dy / d) * 105 * dt;
+          }
+          if (d <= 44) this.damagePlayer(z.dmg * 0.72, z.x, z.y, tp);
+        }
+        if (z.life <= 0) {
+          this.vfx.spawnRing(z.x, z.y, { startR: 16, endR: z.radius * 1.1, color: '#a855f7', fill: '#38bdf8', lineWidth: 6, duration: 0.45, runes: true });
+          this.audio.playHit(false, true);
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * Math.PI * 2;
+            this.spawnEnemyBullet(z.x, z.y, Math.cos(a) * 285, Math.sin(a) * 285, 7.5, z.dmg * 0.8, '#c084fc');
+          }
+        }
+      } else if (z.kind === 'boss_cyclone') {
+        // DeepSea Boss curving water-sakura tornado
+        const c = Math.cos(z.curve * dt);
+        const s = Math.sin(z.curve * dt);
+        const nvx = z.vx * c - z.vy * s;
+        const nvy = z.vx * s + z.vy * c;
+        z.vx = nvx; z.vy = nvy;
+        z.x = Math.max(this.arena.left + 60, Math.min(this.arena.right - 60, z.x + z.vx * dt));
+        z.y = Math.max(this.arena.top + 60, Math.min(this.arena.bottom - 60, z.y + z.vy * dt));
+        if (Math.random() < 0.45) {
+          this.vfx.spawnParticles(z.x, z.y, { count: 2, color: '#38bdf8', secondaryColor: '#f472b6', speedMax: 120, sizeMax: 4 });
+        }
+        for (const tp of this.getAlivePlayers()) {
+          if (Math.hypot(tp.x - z.x, tp.y - z.y) <= z.radius * 0.82) {
+            this.damagePlayer(z.dmg, z.x, z.y, tp);
+          }
+        }
+      } else if (z.kind === 'boss_laser_wall') {
+        // City Boss holographic laser gate with emerald safe gap
+        const elapsed = z.maxLife - z.life;
+        if (elapsed >= z.warnDur) {
+          if (!z.fired) {
+            z.fired = true;
+            this.audio.playSkill('q');
+          }
+          const ca = Math.cos(z.ang);
+          const sa = Math.sin(z.ang);
+          const half = z.length / 2;
+          const gStart = z.gapPos - z.gapWidth / 2;
+          const gEnd = z.gapPos + z.gapWidth / 2;
+          for (const tp of this.getAlivePlayers()) {
+            const rx = tp.x - z.x;
+            const ry = tp.y - z.y;
+            const along = rx * ca + ry * sa;
+            const perp = Math.abs(-rx * sa + ry * ca);
+            if (perp <= 20 && Math.abs(along) <= half && (along < gStart || along > gEnd)) {
+              this.damagePlayer(z.dmg, z.x, z.y, tp);
+            }
+          }
+        }
+      } else if (z.kind === 'boss_magma' && z.life <= 0) {
+        // Server Boss erupting magma pillar!
+        this.vfx.spawnBeam(z.x, z.y - 260, z.x, z.y + 12, { color: '#fb923c', coreColor: '#fef08a', width: z.radius * 1.15, duration: 0.32 });
+        this.vfx.spawnRing(z.x, z.y, { startR: 12, endR: z.radius * 1.35, color: '#fb923c', fill: '#f43f5e', lineWidth: 6, duration: 0.42 });
+        this.vfx.spawnParticles(z.x, z.y, { count: 24, color: '#fb923c', secondaryColor: '#fef08a', speedMax: 270, shape: 'star' });
+        this.audio.playHit(true, true);
+        for (const tp of this.getAlivePlayers()) {
+          if (Math.hypot(tp.x - z.x, tp.y - z.y) <= z.radius) {
+            this.damagePlayer(z.dmg, z.x, z.y, tp);
+          }
+        }
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2;
+          this.spawnEnemyBullet(z.x, z.y, Math.cos(a) * 240, Math.sin(a) * 240, 7, z.dmg * 0.72, '#fb923c');
+        }
+      } else if (z.kind === 'boss_vine_ring') {
+        // Forest Boss constricting emerald thorn ring with 2 clearly marked golden safe gaps!
+        const elapsed = z.maxLife - z.life;
+        if (elapsed >= z.warnDur) {
+          const frac = Math.min(1, (elapsed - z.warnDur) / Math.max(0.1, z.maxLife - z.warnDur));
+          z.radius = z.startR + (z.endR - z.startR) * frac;
+          for (const tp of this.getAlivePlayers()) {
+            const dist = Math.hypot(tp.x - z.x, tp.y - z.y);
+            if (Math.abs(dist - z.radius) <= 15 && tp.dashTimer <= 0) {
+              const a = Math.atan2(tp.y - z.y, tp.x - z.x);
+              const normDiff = (x, y) => {
+                let d = ((x - y) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+                return Math.abs(d);
+              };
+              const inGap = normDiff(a, z.gapAngle) <= z.gapSpan * 0.54 || normDiff(a, z.gapAngle + Math.PI) <= z.gapSpan * 0.54;
+              if (!inGap) {
+                this.damagePlayer(z.dmg, z.x, z.y, tp);
+              }
+            }
+          }
+        }
       }
-      if (z.life <= 0) this.vfx.zones.splice(i, 1);
+      if (z.life <= 0) {
+        const zIdx = this.vfx.zones.indexOf(z);
+        if (zIdx !== -1) this.vfx.zones.splice(zIdx, 1);
+      }
+      if (this.state !== 'playing') return;
     }
 
     // Scheduled events (Meteor showers, dash bombs)
@@ -1711,7 +2141,10 @@ export class GameEngine {
 
     // Update Player Bullets
     for (let i = this.playerBullets.length - 1; i >= 0; i--) {
+      if (i >= this.playerBullets.length) i = this.playerBullets.length - 1;
+      if (i < 0) break;
       const b = this.playerBullets[i];
+      if (!b) continue;
       b.life -= dt;
       if (b.life <= 0) {
         if (b.isGravityOrb) this.detonateGravityOrb(b);
@@ -1823,7 +2256,10 @@ export class GameEngine {
 
     // Update Enemy Bullets (blocked by world cover pillars!)
     for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
+      if (i >= this.enemyBullets.length) i = this.enemyBullets.length - 1;
+      if (i < 0) break;
       const b = this.enemyBullets[i];
+      if (!b) continue;
       b.life -= dt;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
@@ -1859,8 +2295,10 @@ export class GameEngine {
       let hitAny = false;
       for (const tp of this.getAlivePlayers()) {
         if (Math.hypot(b.x - tp.x, b.y - tp.y) <= b.radius + tp.radius * 0.78) {
-          this.enemyBullets.splice(i, 1);
+          const bIdx = this.enemyBullets.indexOf(b);
+          if (bIdx !== -1) this.enemyBullets.splice(bIdx, 1);
           this.damagePlayer(b.dmg, b.x, b.y, tp);
+          if (this.state !== 'playing') return;
           hitAny = true;
           break;
         }
@@ -1868,26 +2306,28 @@ export class GameEngine {
       if (hitAny) continue;
     }
 
-    // Wave & Boss Director (challenging, escalating wave pressure!)
-    this.spawnTimer -= dt;
+    // Wave & Boss Director: Pause ambient regular spawns during Boss duels (Boss summons its own escorts!)
     const activeBoss = this.enemies.find((e) => e.isBoss);
-    const maxEnemies = activeBoss ? 28 : Math.min(58, Math.round((18 + Math.floor(this.elapsed / 7)) * this.difficultyCfg.spawnRate));
-    if (this.spawnTimer <= 0 && this.enemies.length < maxEnemies) {
-      const batch = this.elapsed > 75 ? 4 : this.elapsed > 25 ? 3 : 2;
-      for (let i = 0; i < batch; i++) this.spawnSingleEnemy();
-      this.spawnTimer = Math.max(0.32, (1.15 - this.elapsed * 0.0052) / this.difficultyCfg.spawnRate);
-    }
-    if (this.elapsed >= this.nextEliteTime) {
-      this.nextEliteTime = this.elapsed + (this.difficultyCfg.id === 'inferno' ? 24 : 34);
-      const el = this.spawnSingleEnemy('elite');
-      this.vfx.spawnBanner(el.x, el.y - 36, `⚡ ${el.name} 出现!`, '#fde047');
-    }
-    if (this.elapsed >= this.nextTideTime) {
-      this.nextTideTime = this.elapsed + 44;
-      this.spawnTideWave();
-    }
-    if (!activeBoss && this.elapsed >= this.nextBossTime) {
-      this.spawnBossEncounter();
+    if (!activeBoss) {
+      this.spawnTimer -= dt;
+      const maxEnemies = Math.min(54, Math.round((18 + Math.floor(this.elapsed / 7)) * this.difficultyCfg.spawnRate));
+      if (this.spawnTimer <= 0 && this.enemies.length < maxEnemies) {
+        const batch = this.elapsed > 75 ? 4 : this.elapsed > 25 ? 3 : 2;
+        for (let i = 0; i < batch; i++) this.spawnSingleEnemy();
+        this.spawnTimer = Math.max(0.32, (1.15 - this.elapsed * 0.0052) / this.difficultyCfg.spawnRate);
+      }
+      if (this.elapsed >= this.nextEliteTime) {
+        this.nextEliteTime = this.elapsed + (this.difficultyCfg.id === 'inferno' ? 24 : 34);
+        const el = this.spawnSingleEnemy('elite');
+        this.vfx.spawnBanner(el.x, el.y - 36, `⚡ ${el.name} 出现!`, '#fde047');
+      }
+      if (this.elapsed >= this.nextTideTime) {
+        this.nextTideTime = this.elapsed + 44;
+        this.spawnTideWave();
+      }
+      if (this.elapsed >= this.nextBossTime) {
+        this.spawnBossEncounter();
+      }
     }
 
     // Update Enemies & Separation + Far Wrap-Around + Player Collision
@@ -2340,7 +2780,7 @@ export class GameEngine {
       ctx.restore();
     }
 
-    // Co-op Overhead Nickname + Teammate HP Bar
+    // Co-op Overhead Nickname + Teammate HP Bar (+ Reconnecting Stasis Tag!)
     if (this.netMode !== 'solo') {
       ctx.save();
       const labelY = p.downed ? -70 : -62;
@@ -2348,9 +2788,9 @@ export class GameEngine {
       ctx.textAlign = 'center';
       ctx.strokeStyle = '#020617';
       ctx.lineWidth = 3.2;
-      const nm = isLocal ? `${p.displayName} (你)` : p.displayName;
+      const nm = isLocal ? `${p.displayName} (你)` : (p.reconnecting ? `📡 ${p.displayName} (重连中)` : p.displayName);
       ctx.strokeText(nm, 0, labelY);
-      ctx.fillStyle = isLocal ? '#fde047' : '#38bdf8';
+      ctx.fillStyle = p.reconnecting ? '#fbbf24' : isLocal ? '#fde047' : '#38bdf8';
       ctx.fillText(nm, 0, labelY);
       if (!isLocal) {
         const bw = 46;
@@ -2359,6 +2799,40 @@ export class GameEngine {
         ctx.fillStyle = p.downed ? '#f43f5e' : '#34d399';
         ctx.fillRect(-bw / 2, labelY + 5, bw * Math.max(0, p.hp / Math.max(1, p.maxHp)), 5);
       }
+      ctx.restore();
+    }
+
+    // In-World Anime Character Speech Bubble / Co-op Quick Emote!
+    if (p.bubble) {
+      const b = p.bubble;
+      const prog = b.t / b.dur;
+      const alpha = prog < 0.12 ? prog / 0.12 : prog > 0.78 ? (1 - prog) / 0.22 : 1;
+      const pop = prog < 0.12 ? 0.8 + (prog / 0.12) * 0.2 : 1;
+      const by = this.netMode !== 'solo' ? -92 : -76;
+      ctx.save();
+      ctx.translate(0, by - prog * 8);
+      ctx.scale(pop, pop);
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.font = b.isEmote ? '900 13px "Microsoft YaHei", sans-serif' : '700 12px "Microsoft YaHei", sans-serif';
+      const tw = ctx.measureText(b.text).width;
+      const bw = Math.max(66, tw + 22);
+      const bh = 26;
+      ctx.fillStyle = b.isEmote ? 'rgba(30, 18, 52, 0.92)' : 'rgba(8, 15, 34, 0.88)';
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = b.isEmote ? 2.2 : 1.6;
+      ctx.beginPath();
+      ctx.roundRect(-bw / 2, -bh, bw, bh, 12);
+      ctx.fill();
+      ctx.stroke();
+      // Speech tail
+      ctx.fillStyle = b.isEmote ? 'rgba(30, 18, 52, 0.92)' : 'rgba(8, 15, 34, 0.88)';
+      ctx.beginPath();
+      ctx.moveTo(-5, 0); ctx.lineTo(5, 0); ctx.lineTo(0, 6); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = b.isEmote ? '#fef08a' : '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(b.text, 0, -bh / 2);
       ctx.restore();
     }
 
@@ -2999,6 +3473,13 @@ export class GameEngine {
   onHostReceiveClientMsg(peerId, msg) {
     const tm = this.teammates.get(peerId);
     if (!tm || this.state !== 'playing') return;
+    if (msg.t === 'emote') {
+      const label = `${msg.icon || '💬'} ${msg.text || ''}`.trim();
+      this.showSpeechBubble(tm, label, '#fde047', 2.8, true);
+      this.audio.playEmotePing?.();
+      this.vfx.spawnRing(tm.x, tm.y, { startR: 16, endR: 92, color: '#fde047', lineWidth: 3.5, duration: 0.42 });
+      return;
+    }
     if (msg.t === 'in') {
       tm.netInput.mx = Math.max(-1, Math.min(1, Number(msg.mx) || 0));
       tm.netInput.my = Math.max(-1, Math.min(1, Number(msg.my) || 0));
@@ -3219,6 +3700,9 @@ export class GameEngine {
         Math.round(e.radius), +(e.rot.toFixed(2)), e.isBoss ? 1 : 0, e.isElite ? 1 : 0,
         (e.enraged ? 1 : 0) | (e.slowTimer > 0 ? 2 : 0) | (e.bloodMarkTimer > 0 ? 4 : 0) | (e.wetTimer > 0 ? 8 : 0) | (e.auditTimer > 0 ? 16 : 0) | (e.virusTimer > 0 ? 32 : 0) | (e.hitFlash > 0 ? 64 : 0),
         e.color, e.isBoss || e.isElite ? e.name : '',
+        e.isBoss ? Math.round(e.shield || 0) : 0,
+        e.isBoss ? Math.round(e.maxShield || 0) : 0,
+        e.isBoss ? +(e.staggerTimer || 0).toFixed(1) : 0,
       ]);
       const pb = this.playerBullets.slice(0, 72).map((b) => [Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), Math.round(b.radius), b.color, b.shape || 'star']);
       const eb = this.enemyBullets.slice(0, 90).map((b) => [Math.round(b.x), Math.round(b.y), Math.round(b.radius), b.color]);
@@ -3242,6 +3726,15 @@ export class GameEngine {
   // ===================== CO-OP CLIENT PREDICTION & INTERPOLATION =====================
   onClientReceiveHostMsg(msg) {
     if (!msg) return;
+    if (msg.t === 'emote') {
+      const sender = msg._from === this.coop?.myPeerId ? this.player : this.teammates.get(msg._from);
+      if (sender) {
+        this.showSpeechBubble(sender, `${msg.icon || '💬'} ${msg.text || ''}`.trim(), '#fde047', 2.8, true);
+        this.audio.playEmotePing?.();
+        this.vfx.spawnRing(sender.x, sender.y, { startR: 16, endR: 92, color: '#fde047', lineWidth: 3.5, duration: 0.42 });
+      }
+      return;
+    }
     if (msg.t === 'lvl_choices') {
       const choices = (msg.ids || []).map((id) => UPGRADES.find((u) => u.id === id)).filter(Boolean);
       if (this.player) {
@@ -3320,12 +3813,13 @@ export class GameEngine {
     const prevMap = new Map(this.enemies.map((e) => [e.id, e]));
     const nextEnemies = [];
     for (const row of msg.es || []) {
-      const [id, type, x, y, hp, maxHp, radius, rot, isBoss, isElite, fl, color, name] = row;
+      const [id, type, x, y, hp, maxHp, radius, rot, isBoss, isElite, fl, color, name, sh = 0, maxSh = 0, stag = 0] = row;
       let e = prevMap.get(id);
       if (!e) {
         e = {
           id, type, name: name || '', x, y, _tx: x, _ty: y, hp, maxHp, radius, rot,
           isBoss: !!isBoss, isElite: !!isElite, color, accent: this.stage.accentColor,
+          shield: sh, maxShield: maxSh, staggerTimer: stag,
           animPhase: Math.random() * 6,
         };
       } else {
@@ -3335,6 +3829,7 @@ export class GameEngine {
         }
       }
       e.hp = hp; e.maxHp = maxHp; e.rot = rot; e.name = name || e.name;
+      e.shield = sh; e.maxShield = maxSh; e.staggerTimer = stag;
       e.enraged = !!(fl & 1); e.slowTimer = (fl & 2) ? 0.5 : 0;
       e.bloodMarkTimer = (fl & 4) ? 1 : 0; e.wetTimer = (fl & 8) ? 1 : 0;
       e.auditTimer = (fl & 16) ? 1 : 0; e.virusTimer = (fl & 32) ? 1 : 0;

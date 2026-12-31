@@ -59,15 +59,17 @@ export function createEnemy(type, x, y, stage, difficultyScale = 1, dmgScale = 1
 
 export function createBoss(stage, tier = 1, x, y, modeCfg = { bossHp: 1, dmg: 1, bulletSpd: 1 }) {
   const b = stage.boss;
-  // Balanced escalating Boss HP curve (25-45s exciting fights, beatable on Hard Mode!)
-  const tierMult = tier === 1 ? 1.75 : tier === 2 ? 3.2 : 5.4 * Math.pow(1.38, Math.max(0, tier - 3));
+  // Upgraded, dramatic Boss HP + Breakable Compute Shield curve!
+  const tierMult = tier === 1 ? 1.95 : tier === 2 ? 3.55 : 5.95 * Math.pow(1.42, Math.max(0, tier - 3));
   const maxHp = Math.round(b.baseHp * tierMult * (modeCfg.bossHp || 1));
+  const maxShield = Math.round(maxHp * 0.28);
   const tierLabel = ROMAN[Math.min(ROMAN.length - 1, tier - 1)];
   return {
     id: `boss_${stage.id}_${tier}`,
     type: 'boss',
     stageId: stage.id,
     name: `${b.name} · ${tierLabel}`,
+    title: b.title || stage.name,
     tier,
     x,
     y,
@@ -75,11 +77,14 @@ export function createBoss(stage, tier = 1, x, y, modeCfg = { bossHp: 1, dmg: 1,
     vy: 0,
     hp: maxHp,
     maxHp,
-    speed: b.speed * (1.1 + (tier - 1) * 0.11),
+    shield: maxShield,
+    maxShield,
+    staggerTimer: 0,
+    speed: b.speed * (1.12 + (tier - 1) * 0.11),
     radius: b.radius,
-    dmg: Math.round(30 * (1 + (tier - 1) * 0.26) * (modeCfg.dmg || 1)),
-    exp: 150 * tier,
-    gold: 65 * tier,
+    dmg: Math.round(34 * (1 + (tier - 1) * 0.28) * (modeCfg.dmg || 1)),
+    exp: 170 * tier,
+    gold: 80 * tier,
     color: b.color,
     accent: b.accent,
     isBoss: true,
@@ -92,7 +97,8 @@ export function createBoss(stage, tier = 1, x, y, modeCfg = { bossHp: 1, dmg: 1,
     stunTimer: 0,
     patterns: b.patterns,
     patternIdx: 0,
-    aiTimer: 1.35,
+    aiTimer: 1.55,
+    summonCd: 2.0,
     activeAttack: null,
     rot: 0,
     animPhase: 0,
@@ -250,21 +256,73 @@ export function updateEnemyAI(game, e, dt) {
   }
 }
 
+function spawnBossSummonPortals(game, b, count = 3) {
+  const stagePools = {
+    void: ['swarmer', 'shooter', 'splitter'],
+    deepsea: ['charger', 'shooter', 'bomber'],
+    city: ['sniper', 'shooter', 'charger'],
+    server: ['bomber', 'charger', 'tank'],
+    forest: ['splitter', 'shooter', 'swarmer'],
+  };
+  const pool = stagePools[b.stageId] || stagePools.void;
+  game.bossWarnText = `${b.name} 正在召唤护卫兵团!`;
+  game.bossWarnTimer = 1.6;
+  game.vfx.spawnRing(b.x, b.y, { startR: b.radius, endR: b.radius + 170, color: b.accent, lineWidth: 5, duration: 0.55, runes: true });
+  game.audio.playSkill('e');
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+    const rad = 135 + Math.random() * 75;
+    const sx = Math.max(game.arena.left + 70, Math.min(game.arena.right - 70, b.x + Math.cos(a) * rad));
+    const sy = Math.max(game.arena.top + 70, Math.min(game.arena.bottom - 70, b.y + Math.sin(a) * rad));
+    const minionType = pool[i % pool.length];
+    game.vfx.zones.push({
+      kind: 'boss_summon_portal',
+      x: sx,
+      y: sy,
+      radius: 42,
+      life: 1.25,
+      maxLife: 1.25,
+      color: b.color,
+      accent: b.accent,
+      minionType,
+    });
+  }
+}
+
 function updateBossAI(game, b, dt, dist, ang, speedMult) {
   const bSpd = game.difficultyCfg?.bulletSpd || 1;
-  // Check Phase 2 Enrage at 50% HP: dramatic shockwave + bullet ring + escort summon!
+  if (b.summonCd > 0) b.summonCd = Math.max(0, b.summonCd - dt);
+
+  // Overload Stagger State (after Compute Shield breaks: Boss pauses casting & takes 1.8x damage!)
+  if (b.staggerTimer > 0) {
+    b.staggerTimer = Math.max(0, b.staggerTimer - dt);
+    if (Math.random() < dt * 10) {
+      const a = Math.random() * Math.PI * 2;
+      game.vfx.spawnLightning(b.x, b.y, b.x + Math.cos(a) * (b.radius + 32), b.y + Math.sin(a) * (b.radius + 32), {
+        color: '#fde047', duration: 0.16, width: 2.2, jagged: 12,
+      });
+    }
+    return;
+  }
+
+  // Check Phase 2 Enrage at 50% HP: dramatic shockwave + refreshed Phase-2 Shield + portal escort summon!
   if (!b.enraged && b.hp <= b.maxHp * 0.5) {
     b.enraged = true;
-    game.vfx.spawnRing(b.x, b.y, { startR: 30, endR: 360, color: '#f43f5e', lineWidth: 8, duration: 0.7, runes: true });
-    game.vfx.spawnBanner(b.x, b.y - 78, `⚠️ ${b.name} 进入狂暴二阶段!`, '#fb7185');
+    b.shield = Math.round(b.maxHp * 0.24);
+    b.maxShield = Math.max(b.maxShield || 1, b.shield);
+    game.vfx.spawnRing(b.x, b.y, { startR: 30, endR: 420, color: '#f43f5e', fill: '#f43f5e', lineWidth: 9, duration: 0.78, runes: true });
+    game.vfx.spawnRing(b.x, b.y, { startR: 18, endR: 280, color: '#fde047', lineWidth: 5, duration: 0.58 });
+    game.vfx.spawnBanner(b.x, b.y - 84, `🔥 ${b.name} 狂暴二阶段 · 算力护盾重构!`, '#fb7185');
+    game.vfx.flashScreen('#f43f5e', 0.24);
     game.audio.playBossWarn();
     game.vfx.triggerFeedback(game.feedback, { heavy: true, shake: 9.5, hitstop: 0.045, priority: 'event' });
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2;
-      game.spawnEnemyBullet(b.x, b.y, Math.cos(a) * 320 * bSpd, Math.sin(a) * 320 * bSpd, 8, b.dmg * 0.85, '#fb7185');
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      game.spawnEnemyBullet(b.x, b.y, Math.cos(a) * 335 * bSpd, Math.sin(a) * 335 * bSpd, 8.5, b.dmg * 0.88, '#fb7185');
     }
-    for (let k = 0; k < 3; k++) {
-      game.spawnSingleEnemy(k === 0 ? 'sniper' : 'charger');
+    const existingMinions = game.enemies.filter((x) => !x.isBoss && x.hp > 0).length;
+    if (existingMinions < 6) {
+      spawnBossSummonPortals(game, b, 3);
     }
   }
 
@@ -272,28 +330,41 @@ function updateBossAI(game, b, dt, dist, ang, speedMult) {
   if (b.activeAttack) {
     const atk = b.activeAttack;
     atk.t += dt;
-    if (atk.kind === 'cross_laser') {
-      const warnDur = b.enraged ? 0.95 : 1.15;
-      const fireDur = 0.85;
+    if (atk.kind === 'cross_laser' || atk.kind === 'void_prism_web') {
+      const isPrism = atk.kind === 'void_prism_web';
+      const warnDur = b.enraged ? 0.92 : 1.12;
+      const fireDur = isPrism ? 1.35 : 0.95;
       if (atk.t >= warnDur && !atk.fired) {
         atk.fired = true;
         game.audio.playSkill('q');
-        game.vfx.triggerFeedback(game.feedback, { heavy: true, shake: 7.5, priority: 'event' });
+        game.vfx.spawnRing(b.x, b.y, { startR: b.radius, endR: b.radius + 135, color: isPrism ? '#c084fc' : '#fb7185', lineWidth: 6, duration: 0.42, runes: true });
+        game.vfx.triggerFeedback(game.feedback, { heavy: true, shake: 7.8, priority: 'event' });
       }
       if (atk.fired) {
-        atk.baseAngle += (b.enraged ? 0.55 : 0.32) * dt;
-        // Check laser hit vs all alive players
-        const arms = b.enraged ? 4 : 2;
+        const spinSpd = isPrism ? (b.enraged ? 0.68 : 0.48) : (b.enraged ? 0.56 : 0.34);
+        atk.baseAngle += spinSpd * dt;
+        const arms = isPrism ? (b.enraged ? 6 : 4) : (b.enraged ? 4 : 2);
         const targets = game.getAlivePlayers ? game.getAlivePlayers() : [game.player];
         for (let i = 0; i < arms; i++) {
           const a = atk.baseAngle + (i * Math.PI) / arms;
-          const x1 = b.x - Math.cos(a) * 900;
-          const y1 = b.y - Math.sin(a) * 900;
-          const x2 = b.x + Math.cos(a) * 900;
-          const y2 = b.y + Math.sin(a) * 900;
+          const x1 = b.x - Math.cos(a) * 950;
+          const y1 = b.y - Math.sin(a) * 950;
+          const x2 = b.x + Math.cos(a) * 950;
+          const y2 = b.y + Math.sin(a) * 950;
           for (const tp of targets) {
             if (distPointToSeg(tp.x, tp.y, x1, y1, x2, y2) <= 24) {
-              game.damagePlayer(b.dmg * 1.15, b.x, b.y, tp);
+              game.damagePlayer(b.dmg * 1.18, b.x, b.y, tp);
+            }
+          }
+        }
+        // Prism web also emits sparkling void orbs while sweeping!
+        if (isPrism) {
+          atk.orbTick = (atk.orbTick || 0) - dt;
+          if (atk.orbTick <= 0) {
+            atk.orbTick = 0.28;
+            for (let k = 0; k < arms; k++) {
+              const oa = atk.baseAngle + (k * Math.PI * 2) / arms + Math.PI / arms;
+              game.spawnEnemyBullet(b.x, b.y, Math.cos(oa) * 280 * bSpd, Math.sin(oa) * 280 * bSpd, 7.5, b.dmg * 0.78, '#a855f7');
             }
           }
         }
@@ -306,15 +377,19 @@ function updateBossAI(game, b, dt, dist, ang, speedMult) {
       if (atk.t < 0.65) {
         return; // telegraphing
       }
-      b.x += Math.cos(atk.ang) * b.speed * 5.2 * dt;
-      b.y += Math.sin(atk.ang) * b.speed * 5.2 * dt;
+      b.x += Math.cos(atk.ang) * b.speed * 5.4 * dt;
+      b.y += Math.sin(atk.ang) * b.speed * 5.4 * dt;
       clampToArena(b, game.arena);
+      if (Math.random() < 0.6) {
+        game.vfx.spawnParticles(b.x, b.y, { count: 2, color: b.accent, secondaryColor: '#fb7185', speedMax: 160, shape: 'star' });
+      }
       if (atk.t >= 1.2) {
-        // Impact bullet burst
-        const cnt = b.enraged ? 14 : 10;
+        game.vfx.spawnRing(b.x, b.y, { startR: 20, endR: 210, color: b.accent, fill: b.color, lineWidth: 7, duration: 0.46, runes: true });
+        game.audio.playHit(true, true);
+        const cnt = b.enraged ? 18 : 12;
         for (let i = 0; i < cnt; i++) {
           const a = (i / cnt) * Math.PI * 2;
-          game.spawnEnemyBullet(b.x, b.y, Math.cos(a) * 260, Math.sin(a) * 260, 8, b.dmg * 0.85, b.accent);
+          game.spawnEnemyBullet(b.x, b.y, Math.cos(a) * 290 * bSpd, Math.sin(a) * 290 * bSpd, 8, b.dmg * 0.85, b.accent);
         }
         b.activeAttack = null;
       }
@@ -324,43 +399,176 @@ function updateBossAI(game, b, dt, dist, ang, speedMult) {
     if (atk.kind === 'spiral_barrage') {
       atk.shotTimer -= dt;
       if (atk.shotTimer <= 0) {
-        atk.shotTimer = b.enraged ? 0.11 : 0.15;
-        atk.spin += 0.36;
-        const arms = b.enraged ? 5 : 4;
+        atk.shotTimer = b.enraged ? 0.10 : 0.13;
+        atk.spin += 0.34;
+        const arms = b.enraged ? 6 : 4;
         for (let i = 0; i < arms; i++) {
           const a = atk.spin + (i * Math.PI * 2) / arms;
-          game.spawnEnemyBullet(b.x, b.y, Math.cos(a) * 255, Math.sin(a) * 255, 7, b.dmg * 0.8, b.color);
+          game.spawnEnemyBullet(b.x, b.y, Math.cos(a) * 275 * bSpd, Math.sin(a) * 275 * bSpd, 7.5, b.dmg * 0.82, i % 2 === 0 ? b.color : b.accent);
         }
       }
-      if (atk.t >= 2.2) b.activeAttack = null;
+      if (atk.t >= 2.25) b.activeAttack = null;
       return;
     }
   }
 
   // Gentle pursuit
-  const moveSpeed = b.speed * speedMult * (b.enraged ? 1.2 : 1.0);
-  if (dist > 140) {
+  const moveSpeed = b.speed * speedMult * (b.enraged ? 1.22 : 1.0);
+  if (dist > 150) {
     b.x += Math.cos(ang) * moveSpeed * dt;
     b.y += Math.sin(ang) * moveSpeed * dt;
   } else {
-    b.x += Math.cos(ang + Math.PI / 2) * moveSpeed * 0.7 * dt;
-    b.y += Math.sin(ang + Math.PI / 2) * moveSpeed * 0.7 * dt;
+    b.x += Math.cos(ang + Math.PI / 2) * moveSpeed * 0.72 * dt;
+    b.y += Math.sin(ang + Math.PI / 2) * moveSpeed * 0.72 * dt;
   }
   clampToArena(b, game.arena);
 
   b.aiTimer -= dt;
   if (b.aiTimer <= 0) {
-    const pattern = b.patterns[b.patternIdx % b.patterns.length];
+    let pattern = b.patterns[b.patternIdx % b.patterns.length];
     b.patternIdx += 1;
-    b.aiTimer = b.enraged ? 1.95 : 2.55;
+    b.aiTimer = b.enraged ? 1.85 : 2.35;
 
-    if (pattern === 'cross_laser') {
+    // Smart summon throttle: if field already has >= 7 summoned minions, pivot directly to next offensive skill!
+    if (pattern === 'boss_summon') {
+      const minionCount = game.enemies.filter((x) => !x.isBoss && x.hp > 0).length;
+      if (minionCount >= 7 || b.summonCd > 0) {
+        pattern = b.patterns[b.patternIdx % b.patterns.length];
+        b.patternIdx += 1;
+      }
+    }
+
+    const tp = (game.findNearestAlivePlayer && game.findNearestAlivePlayer(b.x, b.y)) || game.player;
+
+    if (pattern === 'boss_summon') {
+      b.summonCd = b.enraged ? 9.5 : 12.5;
+      spawnBossSummonPortals(game, b, b.enraged ? 4 : 3);
+    } else if (pattern === 'void_prism_web') {
+      game.bossWarnText = '虚空棱镜扫射预警!';
+      game.bossWarnTimer = 1.7;
+      b.activeAttack = { kind: 'void_prism_web', t: 0, baseAngle: ang, fired: false, orbTick: 0.1 };
+    } else if (pattern === 'void_singularity') {
+      game.bossWarnText = '虚空奇点引力塌缩!';
+      game.bossWarnTimer = 1.6;
+      const sx = Math.max(game.arena.left + 120, Math.min(game.arena.right - 120, tp.x + (Math.random() - 0.5) * 140));
+      const sy = Math.max(game.arena.top + 120, Math.min(game.arena.bottom - 120, tp.y + (Math.random() - 0.5) * 140));
+      game.vfx.zones.push({
+        kind: 'boss_singularity', x: sx, y: sy, radius: b.enraged ? 185 : 155,
+        life: 3.6, maxLife: 3.6, dmg: b.dmg * 1.15, tickTimer: 0.4,
+      });
+      game.vfx.spawnRing(sx, sy, { startR: 180, endR: 18, color: '#a855f7', lineWidth: 5, duration: 0.55, runes: true });
+    } else if (pattern === 'abyss_cyclones') {
+      game.bossWarnText = '深渊旋转水龙卷来袭!';
+      game.bossWarnTimer = 1.6;
+      const cnt = b.enraged ? 3 : 2;
+      for (let i = 0; i < cnt; i++) {
+        const a = ang + ((i - (cnt - 1) / 2) * 1.05);
+        game.vfx.zones.push({
+          kind: 'boss_cyclone',
+          x: b.x + Math.cos(a) * 85,
+          y: b.y + Math.sin(a) * 85,
+          vx: Math.cos(a) * 165,
+          vy: Math.sin(a) * 165,
+          curve: (i % 2 === 0 ? 1 : -1) * 0.72,
+          radius: 74,
+          life: 4.4,
+          maxLife: 4.4,
+          dmg: b.dmg * 0.92,
+          tickTimer: 0.2,
+        });
+      }
+      game.vfx.spawnRing(b.x, b.y, { startR: b.radius, endR: 220, color: '#38bdf8', fill: '#0ea5e9', lineWidth: 6, duration: 0.45 });
+    } else if (pattern === 'tidal_rings') {
+      game.bossWarnText = '双旋深海潮汐环!';
+      game.bossWarnTimer = 1.4;
+      const cnt = b.enraged ? 22 : 16;
+      for (let i = 0; i < cnt; i++) {
+        const a = ang + (i / cnt) * Math.PI * 2;
+        game.spawnEnemyBullet(b.x, b.y, Math.cos(a) * 330 * bSpd, Math.sin(a) * 330 * bSpd, 8.5, b.dmg * 0.9, '#38bdf8');
+        if (i % 2 === 0) {
+          const a2 = a + Math.PI / cnt;
+          game.spawnEnemyBullet(b.x, b.y, Math.cos(a2) * 235 * bSpd, Math.sin(a2) * 235 * bSpd, 8, b.dmg * 0.85, '#f472b6');
+        }
+      }
+      game.vfx.spawnRing(b.x, b.y, { startR: b.radius, endR: b.radius + 175, color: '#38bdf8', lineWidth: 6, duration: 0.45 });
+      game.vfx.spawnRing(b.x, b.y, { startR: b.radius * 0.8, endR: b.radius + 130, color: '#f472b6', lineWidth: 4, duration: 0.38 });
+    } else if (pattern === 'neon_laser_grid') {
+      game.bossWarnText = '全息激光迷宫墙预警!';
+      game.bossWarnTimer = 1.7;
+      const horiz = Math.random() < 0.5;
+      const lines = b.enraged ? 3 : 2;
+      for (let i = 0; i < lines; i++) {
+        const offset = (i - (lines - 1) / 2) * 165;
+        const cx = Math.max(game.arena.left + 90, Math.min(game.arena.right - 90, tp.x + (horiz ? 0 : offset)));
+        const cy = Math.max(game.arena.top + 90, Math.min(game.arena.bottom - 90, tp.y + (horiz ? offset : 0)));
+        game.vfx.zones.push({
+          kind: 'boss_laser_wall',
+          x: cx,
+          y: cy,
+          ang: horiz ? 0 : Math.PI / 2,
+          length: 760,
+          gapPos: (Math.random() - 0.5) * 240,
+          gapWidth: 118,
+          life: 1.85,
+          maxLife: 1.85,
+          warnDur: 1.05,
+          dmg: b.dmg * 1.2,
+          fired: false,
+        });
+      }
+    } else if (pattern === 'magma_pillars') {
+      game.bossWarnText = '熔核喷发柱连锁引爆!';
+      game.bossWarnTimer = 1.6;
+      const count = b.enraged ? 7 : 5;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+        const d = i === 0 ? 15 : 105 + Math.random() * 140;
+        const mx = Math.max(game.arena.left + 85, Math.min(game.arena.right - 85, tp.x + Math.cos(a) * d));
+        const my = Math.max(game.arena.top + 85, Math.min(game.arena.bottom - 85, tp.y + Math.sin(a) * d));
+        game.vfx.zones.push({
+          kind: 'boss_magma',
+          x: mx,
+          y: my,
+          radius: 78,
+          life: 0.95 + i * 0.14,
+          maxLife: 0.95 + i * 0.14,
+          dmg: b.dmg * 1.22,
+        });
+      }
+    } else if (pattern === 'vine_snare_ring') {
+      game.bossWarnText = '翡翠藤蔓封锁圈 · 从金色缺口突围!';
+      game.bossWarnTimer = 1.8;
+      game.vfx.zones.push({
+        kind: 'boss_vine_ring',
+        x: tp.x,
+        y: tp.y,
+        startR: 265,
+        endR: 120,
+        radius: 265,
+        gapAngle: Math.random() * Math.PI * 2,
+        gapSpan: 0.68,
+        life: 3.4,
+        maxLife: 3.4,
+        warnDur: 0.85,
+        dmg: b.dmg * 1.05,
+      });
+      game.vfx.spawnRing(tp.x, tp.y, { startR: 270, endR: 250, color: '#34d399', lineWidth: 5, duration: 0.5, runes: true });
+    } else if (pattern === 'petal_barrage') {
+      game.bossWarnText = '圣林曼陀罗花弹幕!';
+      game.bossWarnTimer = 1.5;
+      const petals = b.enraged ? 24 : 18;
+      for (let i = 0; i < petals; i++) {
+        const a = ang + (i / petals) * Math.PI * 2;
+        const waveSpd = (230 + Math.sin(i * 3) * 95) * bSpd;
+        game.spawnEnemyBullet(b.x, b.y, Math.cos(a) * waveSpd, Math.sin(a) * waveSpd, 8, b.dmg * 0.86, i % 2 === 0 ? '#34d399' : '#fbbf24');
+      }
+      game.vfx.spawnRing(b.x, b.y, { startR: b.radius, endR: b.radius + 170, color: '#fbbf24', lineWidth: 6, duration: 0.45, runes: true });
+    } else if (pattern === 'cross_laser') {
       game.bossWarnText = '交叉射线预警!';
       game.bossWarnTimer = 1.6;
       b.activeAttack = { kind: 'cross_laser', t: 0, baseAngle: ang, fired: false };
       if (b.enraged) {
-        const tp = (game.findNearestAlivePlayer && game.findNearestAlivePlayer(b.x, b.y)) || game.player;
-        game.vfx.zones.push({ kind: 'slow_enemy', x: tp.x, y: tp.y, radius: 78, life: 5.5, maxLife: 5.5 });
+        game.vfx.zones.push({ kind: 'slow_enemy', x: tp.x, y: tp.y, radius: 78, life: 5.0, maxLife: 5.0 });
       }
     } else if (pattern === 'bullet_ring') {
       const count = b.enraged ? 24 : 16;
@@ -372,23 +580,23 @@ function updateBossAI(game, b, dt, dist, ang, speedMult) {
           game.spawnEnemyBullet(b.x, b.y, Math.cos(a2) * 245 * bSpd, Math.sin(a2) * 245 * bSpd, 7.5, b.dmg * 0.85, '#c084fc');
         }
       }
-      game.vfx.spawnRing(b.x, b.y, { startR: b.radius, endR: b.radius + 105, color: '#fb7185', duration: 0.35 });
+      game.vfx.spawnRing(b.x, b.y, { startR: b.radius, endR: b.radius + 120, color: '#fb7185', duration: 0.35 });
     } else if (pattern === 'slow_zones') {
       game.bossWarnText = '减速力场展开!';
       game.bossWarnTimer = 1.5;
       const num = b.enraged ? 4 : 3;
       for (let i = 0; i < num; i++) {
-        const zx = Math.max(game.arena.left + 90, Math.min(game.arena.right - 90, game.player.x + (Math.random() - 0.5) * 280));
-        const zy = Math.max(game.arena.top + 90, Math.min(game.arena.bottom - 90, game.player.y + (Math.random() - 0.5) * 240));
-        game.vfx.zones.push({ kind: 'slow_enemy', x: zx, y: zy, radius: 78, life: 6.5, maxLife: 6.5 });
+        const zx = Math.max(game.arena.left + 90, Math.min(game.arena.right - 90, tp.x + (Math.random() - 0.5) * 280));
+        const zy = Math.max(game.arena.top + 90, Math.min(game.arena.bottom - 90, tp.y + (Math.random() - 0.5) * 240));
+        game.vfx.zones.push({ kind: 'slow_enemy', x: zx, y: zy, radius: 78, life: 6.0, maxLife: 6.0 });
       }
     } else if (pattern === 'bombardment') {
       game.bossWarnText = '高能饱和轰炸!';
       game.bossWarnTimer = 1.5;
-      const num = b.enraged ? 7 : 4;
+      const num = b.enraged ? 7 : 5;
       for (let i = 0; i < num; i++) {
-        const zx = Math.max(game.arena.left + 80, Math.min(game.arena.right - 80, game.player.x + (Math.random() - 0.5) * 320));
-        const zy = Math.max(game.arena.top + 80, Math.min(game.arena.bottom - 80, game.player.y + (Math.random() - 0.5) * 260));
+        const zx = Math.max(game.arena.left + 80, Math.min(game.arena.right - 80, tp.x + (Math.random() - 0.5) * 320));
+        const zy = Math.max(game.arena.top + 80, Math.min(game.arena.bottom - 80, tp.y + (Math.random() - 0.5) * 260));
         game.vfx.zones.push({
           kind: 'bomb_warn',
           x: zx,
@@ -459,38 +667,56 @@ export function renderEnemy(ctx, e, time, bossSprite = null) {
 
   if (e.isBoss && e.activeAttack) {
     const atk = e.activeAttack;
-    if (atk.kind === 'cross_laser') {
-      const arms = e.enraged ? 4 : 2;
+    if (atk.kind === 'cross_laser' || atk.kind === 'void_prism_web') {
+      const isPrism = atk.kind === 'void_prism_web';
+      const arms = isPrism ? (e.enraged ? 6 : 4) : (e.enraged ? 4 : 2);
+      const outerCol = isPrism ? 'rgba(168, 85, 247, 0.72)' : 'rgba(244, 63, 94, 0.68)';
+      const midCol = isPrism ? 'rgba(56, 189, 248, 0.85)' : 'rgba(251, 113, 133, 0.88)';
       for (let i = 0; i < arms; i++) {
         ctx.save();
         ctx.rotate(atk.baseAngle + (i * Math.PI) / arms);
         if (!atk.fired) {
-          const pulse = 0.22 + 0.16 * Math.sin(time * 22);
-          ctx.fillStyle = `rgba(244, 63, 94, ${pulse})`;
-          ctx.fillRect(-900, -19, 1800, 38);
-          ctx.strokeStyle = 'rgba(251, 113, 133, 0.9)';
-          ctx.lineWidth = 2;
+          const pulse = 0.24 + 0.18 * Math.sin(time * 24);
+          ctx.fillStyle = isPrism ? `rgba(168, 85, 247, ${pulse})` : `rgba(244, 63, 94, ${pulse})`;
+          ctx.fillRect(-950, -20, 1900, 40);
+          ctx.strokeStyle = isPrism ? '#e879f9' : '#fb7185';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([16, 10]);
           ctx.beginPath();
-          ctx.moveTo(-900, -19); ctx.lineTo(900, -19);
-          ctx.moveTo(-900, 19); ctx.lineTo(900, 19);
+          ctx.moveTo(-950, -20); ctx.lineTo(950, -20);
+          ctx.moveTo(-950, 20); ctx.lineTo(950, 20);
           ctx.stroke();
+          ctx.setLineDash([]);
         } else {
           ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = 'rgba(244, 63, 94, 0.65)';
-          ctx.fillRect(-900, -24, 1800, 48);
-          ctx.fillStyle = '#fff1f2';
-          ctx.fillRect(-900, -10, 1800, 20);
+          const wobble = 1 + Math.sin(time * 36 + i) * 0.12;
+          ctx.fillStyle = outerCol;
+          ctx.fillRect(-950, -30 * wobble, 1900, 60 * wobble);
+          ctx.fillStyle = midCol;
+          ctx.fillRect(-950, -16 * wobble, 1900, 32 * wobble);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-950, -7, 1900, 14);
         }
         ctx.restore();
       }
     } else if (atk.kind === 'charge' && atk.t < 0.65) {
       ctx.save();
       ctx.rotate(atk.ang);
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
-      ctx.fillRect(0, -e.radius * 0.85, 520, e.radius * 1.7);
-      ctx.strokeStyle = '#fb7185';
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(0, -e.radius * 0.85, 520, e.radius * 1.7);
+      const pulse = 0.22 + 0.14 * Math.sin(time * 22);
+      ctx.fillStyle = `rgba(244, 63, 94, ${pulse})`;
+      ctx.fillRect(0, -e.radius * 0.9, 560, e.radius * 1.8);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.8;
+      ctx.strokeRect(0, -e.radius * 0.9, 560, e.radius * 1.8);
+      // Animated directional warning chevrons along charge lane
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+      ctx.lineWidth = 3;
+      const shift = (time * 340) % 90;
+      for (let x = 40 + shift; x < 520; x += 90) {
+        ctx.beginPath();
+        ctx.moveTo(x - 16, -22); ctx.lineTo(x + 8, 0); ctx.lineTo(x - 16, 22);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
@@ -969,4 +1195,57 @@ function renderAnimatedBoss(ctx, b, time, bossSprite) {
   ctx.beginPath();
   ctx.ellipse(0, 0, 5, 16, 0, 0, Math.PI * 2);
   ctx.fill();
+
+  // Breakable Hexagonal Compute Shield Barrier!
+  if (b.shield > 0) {
+    const shRatio = Math.max(0.15, b.shield / Math.max(1, b.maxShield));
+    const shR = b.radius + 22;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.rotate(-time * 0.75);
+    ctx.fillStyle = `rgba(56, 189, 248, ${0.12 + 0.08 * shRatio})`;
+    ctx.strokeStyle = b.enraged ? '#fde047' : '#38bdf8';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    for (let i = 0; i <= 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      if (i === 0) ctx.moveTo(Math.cos(a) * shR, Math.sin(a) * shR);
+      else ctx.lineTo(Math.cos(a) * shR, Math.sin(a) * shR);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Shield progress arc indicator
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, shR + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * shRatio);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Overload Staggered Vulnerable State Halo (1.8x Damage Window!)
+  if (b.staggerTimer > 0) {
+    ctx.save();
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 3.5;
+    ctx.setLineDash([8, 6]);
+    ctx.rotate(time * 3.5);
+    ctx.beginPath();
+    ctx.arc(0, 0, b.radius + 24, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    ctx.save();
+    ctx.font = '900 13px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#020617';
+    ctx.lineWidth = 4;
+    const tag = `💥 过载虚弱 ×1.8 (${b.staggerTimer.toFixed(1)}s)`;
+    ctx.strokeText(tag, 0, -b.radius - 26);
+    ctx.fillStyle = '#fde047';
+    ctx.fillText(tag, 0, -b.radius - 26);
+    ctx.restore();
+  }
 }

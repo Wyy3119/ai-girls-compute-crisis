@@ -6,6 +6,7 @@ export class SoundEngine {
     this.bgmStep = 0;
     this.currentStage = 'void';
     this.bgmPlaying = false;
+    this.bossMode = false;
     this.lastHitTime = 0;
   }
 
@@ -120,12 +121,45 @@ export class SoundEngine {
       this.playTone({ freq: 330, endFreq: 660, type: 'triangle', duration: 0.24, gain: 0.17 });
       this.playTone({ freq: 495, endFreq: 990, type: 'sine', duration: 0.22, gain: 0.12, delay: 0.05 });
     } else {
-      // Ultimate R!
-      this.playTone({ freq: 180, endFreq: 720, type: 'sawtooth', duration: 0.35, gain: 0.2 });
-      this.playTone({ freq: 523.25, endFreq: 1046.5, type: 'triangle', duration: 0.42, gain: 0.18, delay: 0.08 });
-      this.playTone({ freq: 659.25, endFreq: 1318.5, type: 'sine', duration: 0.45, gain: 0.16, delay: 0.16 });
-      this.playNoise({ duration: 0.32, gain: 0.18, filterFreq: 1200, delay: 0.05 });
+      // Ultimate R! Rich multi-layer anime impact chord
+      this.playTone({ freq: 146.83, endFreq: 73.42, type: 'sawtooth', duration: 0.42, gain: 0.24 });
+      this.playTone({ freq: 220, endFreq: 880, type: 'sawtooth', duration: 0.36, gain: 0.20 });
+      this.playTone({ freq: 523.25, endFreq: 1046.5, type: 'triangle', duration: 0.45, gain: 0.19, delay: 0.06 });
+      this.playTone({ freq: 659.25, endFreq: 1318.5, type: 'sine', duration: 0.48, gain: 0.16, delay: 0.12 });
+      this.playTone({ freq: 783.99, endFreq: 1567.98, type: 'triangle', duration: 0.46, gain: 0.14, delay: 0.18 });
+      this.playNoise({ duration: 0.34, gain: 0.19, filterFreq: 1350, delay: 0.04 });
     }
+  }
+
+  playShieldBreak() {
+    this.unlock();
+    this.playNoise({ duration: 0.26, gain: 0.24, filterFreq: 3600 });
+    this.playTone({ freq: 180, endFreq: 52, type: 'sawtooth', duration: 0.34, gain: 0.26 });
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+      this.playTone({ freq: f, type: 'triangle', duration: 0.28, gain: 0.16, delay: 0.04 + i * 0.045 });
+    });
+  }
+
+  playEvolution() {
+    this.unlock();
+    const fanfare = [392.0, 523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
+    fanfare.forEach((f, i) => {
+      this.playTone({ freq: f, type: i % 2 === 0 ? 'triangle' : 'sine', duration: 0.36, gain: 0.17, delay: i * 0.055 });
+    });
+    this.playNoise({ duration: 0.25, gain: 0.14, filterFreq: 2600, delay: 0.12 });
+  }
+
+  playAirdropComplete() {
+    this.unlock();
+    [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => {
+      this.playTone({ freq: f, type: 'sine', duration: 0.26, gain: 0.16, delay: i * 0.055 });
+    });
+  }
+
+  playEmotePing() {
+    this.unlock();
+    this.playTone({ freq: 880, endFreq: 1320, type: 'sine', duration: 0.09, gain: 0.14 });
+    this.playTone({ freq: 1174.66, endFreq: 1567.98, type: 'triangle', duration: 0.11, gain: 0.12, delay: 0.07 });
   }
 
   playParry() {
@@ -176,6 +210,17 @@ export class SoundEngine {
     this.playNoise({ duration: 0.4, gain: 0.16, filterFreq: 900 });
   }
 
+  setBossMode(active) {
+    const next = !!active;
+    if (this.bossMode === next) return;
+    this.bossMode = next;
+    if (this.bgmPlaying) {
+      const st = this.currentStage;
+      this.stopBgm();
+      this.startBgm(st);
+    }
+  }
+
   startBgm(stageId = 'void') {
     this.currentStage = stageId;
     if (this.bgmPlaying) return;
@@ -188,44 +233,71 @@ export class SoundEngine {
       server: [164.81, 196.0, 220.0, 246.94, 293.66, 246.94, 220.0, 196.0],
       forest: [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 440.0, 392.0],
     };
+    const bossScales = {
+      void: [220, 261.63, 311.13, 329.63, 415.30, 440, 523.25, 311.13],
+      deepsea: [196, 233.08, 293.66, 311.13, 392, 466.16, 392, 293.66],
+      city: [246.94, 293.66, 349.23, 415.30, 493.88, 587.33, 493.88, 349.23],
+      server: [164.81, 196, 233.08, 246.94, 311.13, 329.63, 246.94, 196],
+      forest: [220, 246.94, 293.66, 329.63, 440, 493.88, 440, 329.63],
+    };
     const bassSeq = [110, 110, 98, 98, 87.31, 87.31, 98, 123.47];
+    const bossBassSeq = [110, 110, 130.81, 110, 98, 98, 123.47, 146.83];
+    const tempoMs = this.bossMode ? 154 : 210;
+
     this.bgmTimer = setInterval(() => {
       if (!this.ctx || this.ctx.state !== 'running' || this.bgmGain <= 0.01) return;
-      const scale = scales[this.currentStage] || scales.void;
+      const isBoss = this.bossMode;
+      const scale = (isBoss ? bossScales[this.currentStage] : scales[this.currentStage]) || scales.void;
       const step = this.bgmStep++;
       const now = this.ctx.currentTime;
-      const vol = this.bgmGain * 0.09;
+      const vol = this.bgmGain * (isBoss ? 0.11 : 0.09);
 
-      // Arpeggio lead
-      const note = scale[step % scale.length] * (step % 16 >= 8 ? 1 : 0.5);
+      // Lead synth (sawtooth overdrive during Boss battles, triangle during exploration!)
+      const note = scale[step % scale.length] * (isBoss ? (step % 8 === 0 ? 2 : 1) : (step % 16 >= 8 ? 1 : 0.5));
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      osc.type = 'triangle';
+      osc.type = isBoss ? (step % 4 === 0 ? 'sawtooth' : 'triangle') : 'triangle';
       osc.frequency.setValueAtTime(note, now);
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(vol, now + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+      g.gain.linearRampToValueAtTime(vol * (isBoss && step % 4 === 0 ? 0.78 : 1), now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + (isBoss ? 0.135 : 0.19));
       osc.connect(g);
       g.connect(this.ctx.destination);
       osc.start(now);
       osc.stop(now + 0.21);
 
-      // Pulse bass on even beats
+      // Driving pulse bass + Boss kick/percussion layer!
       if (step % 2 === 0) {
-        const bass = bassSeq[Math.floor(step / 2) % bassSeq.length];
+        const bSeq = isBoss ? bossBassSeq : bassSeq;
+        const bass = bSeq[Math.floor(step / 2) % bSeq.length];
         const bOsc = this.ctx.createOscillator();
         const bG = this.ctx.createGain();
-        bOsc.type = 'sine';
+        bOsc.type = isBoss ? 'sawtooth' : 'sine';
         bOsc.frequency.setValueAtTime(bass, now);
         bG.gain.setValueAtTime(0.0001, now);
-        bG.gain.linearRampToValueAtTime(vol * 1.4, now + 0.01);
-        bG.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+        bG.gain.linearRampToValueAtTime(vol * (isBoss ? 1.15 : 1.4), now + 0.01);
+        bG.gain.exponentialRampToValueAtTime(0.0001, now + (isBoss ? 0.24 : 0.34));
         bOsc.connect(bG);
         bG.connect(this.ctx.destination);
         bOsc.start(now);
         bOsc.stop(now + 0.36);
+
+        // Synthetic punchy kick on beat 0 & 4 in Boss mode
+        if (isBoss && step % 4 === 0) {
+          const kOsc = this.ctx.createOscillator();
+          const kG = this.ctx.createGain();
+          kOsc.type = 'sine';
+          kOsc.frequency.setValueAtTime(140, now);
+          kOsc.frequency.exponentialRampToValueAtTime(42, now + 0.11);
+          kG.gain.setValueAtTime(vol * 2.1, now);
+          kG.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+          kOsc.connect(kG);
+          kG.connect(this.ctx.destination);
+          kOsc.start(now);
+          kOsc.stop(now + 0.13);
+        }
       }
-    }, 215);
+    }, tempoMs);
   }
 
   stopBgm() {

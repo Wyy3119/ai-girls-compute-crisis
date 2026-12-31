@@ -27,8 +27,12 @@ export class WorldMap {
     this.floorDetails = [];
     this.chests = [];
     this.shrines = [];
+    this.merchant = null;
+    this.airdrop = null;
     this.weather = [];
     this.chestRespawnTimer = 18;
+    this.merchantTimer = 24;
+    this.airdropTimer = 36;
   }
 
   init(stage, stageImg) {
@@ -39,10 +43,29 @@ export class WorldMap {
     this.floorDetails = [];
     this.chests = [];
     this.shrines = [];
+    this.merchant = null;
+    this.airdrop = null;
     this.chestRespawnTimer = 18;
+    this.merchantTimer = 24;
+    this.airdropTimer = 36;
     this.buildSeamlessFloor(stageImg, stage);
     this.generateLayout(stage);
     this.initWeather(stage);
+  }
+
+  findOpenSpotNear(px, py, minDist = 360, maxDist = 660) {
+    for (let attempt = 0; attempt < 28; attempt++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = minDist + Math.random() * (maxDist - minDist);
+      const x = Math.max(this.bounds.left + 140, Math.min(this.bounds.right - 140, px + Math.cos(a) * d));
+      const y = Math.max(this.bounds.top + 140, Math.min(this.bounds.bottom - 140, py + Math.sin(a) * d));
+      if (this.pillars.some((pl) => Math.hypot(pl.x - x, pl.y - y) < pl.radius + 95)) continue;
+      return { x, y };
+    }
+    return {
+      x: Math.max(this.bounds.left + 160, Math.min(this.bounds.right - 160, px + 340)),
+      y: Math.max(this.bounds.top + 160, Math.min(this.bounds.bottom - 160, py)),
+    };
   }
 
   buildSeamlessFloor(img, stage) {
@@ -327,6 +350,94 @@ export class WorldMap {
         }
       } else if (sh.progress > 0) {
         sh.progress = Math.max(0, sh.progress - dt * 0.6);
+      }
+    }
+
+    // ===== OPEN-WORLD EVENT 1: BLACK MARKET MERCHANT (Spend in-run Gold!) =====
+    if (this.merchant) {
+      this.merchant.life -= dt;
+      this.merchant.playerInside = Math.hypot(p.x - this.merchant.x, p.y - this.merchant.y) <= this.merchant.radius + p.radius * 0.5;
+      if (this.merchant.life <= 0) {
+        game.vfx.spawnRing(this.merchant.x, this.merchant.y, { startR: 16, endR: 110, color: '#fbbf24', duration: 0.4 });
+        this.merchant = null;
+        this.merchantTimer = 46;
+      }
+    } else if (game.netMode !== 'client') {
+      this.merchantTimer -= dt;
+      if (this.merchantTimer <= 0) {
+        const spot = this.findOpenSpotNear(p.x, p.y, 380, 620);
+        this.merchant = {
+          x: spot.x,
+          y: spot.y,
+          radius: 86,
+          life: 44,
+          maxLife: 44,
+          playerInside: false,
+          boughtIds: new Set(),
+        };
+        game.vfx.spawnRing(spot.x, spot.y, { startR: 12, endR: 150, color: '#fbbf24', fill: '#a855f7', lineWidth: 5, duration: 0.6, runes: true });
+        game.vfx.spawnBanner(p.x, p.y - 54, '🛒 黑市商人抵达战区！携带金币前往采购强力补给', '#fde047');
+        game.audio.playPickup(true);
+      }
+    }
+
+    // ===== OPEN-WORLD EVENT 2: COMPUTE AIRDROP POD (Defend 5s -> High-Tier/Evo Card!) =====
+    const hasBoss = game.enemies.some((e) => e.isBoss && e.hp > 0);
+    if (this.airdrop) {
+      const ad = this.airdrop;
+      if (ad.fallT > 0) {
+        ad.fallT = Math.max(0, ad.fallT - dt);
+        if (ad.fallT === 0) {
+          game.vfx.spawnRing(ad.x, ad.y, { startR: 16, endR: 185, color: '#38bdf8', fill: '#fde047', lineWidth: 6, duration: 0.55, runes: true });
+          game.vfx.spawnParticles(ad.x, ad.y, { count: 28, color: '#38bdf8', secondaryColor: '#fde047', speedMax: 260, shape: 'star' });
+          game.audio.playHit(true, true);
+        }
+      } else {
+        ad.life -= dt;
+        const inZone = alivePlayers.some((pl) => Math.hypot(pl.x - ad.x, pl.y - ad.y) <= ad.radius + pl.radius * 0.45);
+        if (inZone) {
+          ad.progress = Math.min(1, ad.progress + dt / 5.0);
+          if (ad.progress >= 1) {
+            // Airdrop Captured! Shower gold + guaranteed High-Tier / Evolution Upgrade Roll!
+            const ax = ad.x;
+            const ay = ad.y;
+            this.airdrop = null;
+            this.airdropTimer = 56;
+            game.audio.playAirdropComplete ? game.audio.playAirdropComplete() : game.audio.playLevelUp();
+            game.vfx.spawnRing(ax, ay, { startR: 20, endR: 240, color: '#fde047', fill: '#38bdf8', lineWidth: 7, duration: 0.7, runes: true });
+            game.vfx.spawnParticles(ax, ay, { count: 42, color: '#fde047', secondaryColor: '#38bdf8', speedMax: 320, shape: 'star' });
+            game.vfx.spawnBanner(ax, ay - 52, '📦 算力空投舱解锁 · 高阶/超武补给到手!', '#fde047');
+            for (let i = 0; i < 8; i++) {
+              game.pickups.push({ kind: 'gold', x: ax + (Math.random() - 0.5) * 90, y: ay + (Math.random() - 0.5) * 90, value: 8, life: 28 });
+            }
+            if (game.netMode !== 'client') {
+              game.triggerBonusUpgradeModal('📦 算力空投舱解锁 — 高阶/超武强化 3 选 1！', { guaranteeHighTier: true });
+            }
+          }
+        } else if (ad.progress > 0) {
+          ad.progress = Math.max(0, ad.progress - dt * 0.14);
+        }
+        if (ad && ad.life <= 0) {
+          this.airdrop = null;
+          this.airdropTimer = 42;
+        }
+      }
+    } else if (!hasBoss && game.netMode !== 'client') {
+      this.airdropTimer -= dt;
+      if (this.airdropTimer <= 0) {
+        const spot = this.findOpenSpotNear(p.x, p.y, 400, 680);
+        this.airdrop = {
+          x: spot.x,
+          y: spot.y,
+          radius: 106,
+          progress: 0,
+          fallT: 0.75,
+          life: 48,
+          maxLife: 48,
+        };
+        game.vfx.spawnBeam(spot.x, spot.y - 520, spot.x, spot.y, { color: '#38bdf8', coreColor: '#fef08a', width: 26, duration: 0.75 });
+        game.vfx.spawnBanner(p.x, p.y - 58, '📦 算力空投舱降落！前往守点 5 秒领取高阶/超武强化', '#38bdf8');
+        game.audio.playSkill('e');
       }
     }
   }
@@ -797,6 +908,116 @@ export class WorldMap {
       }
       this.renderChest(ctx, ch, time);
     }
+
+    if (this.merchant) {
+      this.renderMerchant(ctx, this.merchant, time);
+    }
+    if (this.airdrop) {
+      this.renderAirdrop(ctx, this.airdrop, time);
+    }
+  }
+
+  renderMerchant(ctx, m, time) {
+    const pulse = 0.7 + 0.3 * Math.sin(time * 4.5);
+    const lifePct = Math.max(0, m.life / m.maxLife);
+    ctx.save();
+    ctx.translate(m.x, m.y);
+
+    // Interaction aura ring
+    ctx.fillStyle = m.playerInside ? 'rgba(251, 191, 36, 0.22)' : 'rgba(168, 85, 247, 0.12)';
+    ctx.beginPath(); ctx.arc(0, 0, m.radius, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = m.playerInside ? '#fde047' : 'rgba(251, 191, 36, 0.72)';
+    ctx.lineWidth = m.playerInside ? 3.2 : 2;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath(); ctx.arc(0, 0, m.radius, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Remaining time arc
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, m.radius + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lifePct);
+    ctx.stroke();
+
+    // Cyber stall counter & neon awning
+    ctx.fillStyle = '#1e1b4b';
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect(-30, -14, 60, 32, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#581c87';
+    ctx.beginPath(); ctx.roundRect(-34, -34, 68, 18, 6); ctx.fill(); ctx.stroke();
+
+    // Floating holographic gold emblem
+    const bob = Math.sin(time * 4) * 4;
+    ctx.fillStyle = `rgba(253, 224, 71, ${pulse})`;
+    ctx.font = '900 18px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🛒', 0, -42 + bob);
+
+    ctx.font = '800 12px "Microsoft YaHei", sans-serif';
+    ctx.strokeStyle = '#020617';
+    ctx.lineWidth = 3.5;
+    const label = m.playerInside ? `黑市商人 · 点按钮/按B采购` : `黑市商人 (${Math.ceil(m.life)}s)`;
+    ctx.strokeText(label, 0, m.radius + 18);
+    ctx.fillStyle = '#fde047';
+    ctx.fillText(label, 0, m.radius + 18);
+    ctx.restore();
+  }
+
+  renderAirdrop(ctx, ad, time) {
+    ctx.save();
+    ctx.translate(ad.x, ad.y);
+
+    // Capture zone ring
+    ctx.fillStyle = ad.progress > 0 ? 'rgba(56, 189, 248, 0.22)' : 'rgba(56, 189, 248, 0.11)';
+    ctx.beginPath(); ctx.arc(0, 0, ad.radius, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([12, 6]);
+    ctx.beginPath(); ctx.arc(0, 0, ad.radius, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Capture progress arc (5s)
+    if (ad.progress > 0) {
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, ad.radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ad.progress);
+      ctx.stroke();
+    }
+
+    // Pod body descending from sky
+    const dropY = -(ad.fallT / 0.75) * 440;
+    ctx.translate(0, dropY);
+    // Sky beacon light shaft
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const bGrad = ctx.createLinearGradient(0, -240, 0, 10);
+    bGrad.addColorStop(0, 'rgba(56,189,248,0)');
+    bGrad.addColorStop(1, 'rgba(56,189,248,0.42)');
+    ctx.fillStyle = bGrad;
+    ctx.fillRect(-16, -240, 32, 240);
+    ctx.restore();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(0, -32); ctx.lineTo(24, -10); ctx.lineTo(18, 20); ctx.lineTo(-18, 20); ctx.lineTo(-24, -10);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(0, -4, 8, 0, Math.PI * 2); ctx.fill();
+
+    ctx.font = '800 12px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#020617';
+    ctx.lineWidth = 3.5;
+    const pct = Math.round(ad.progress * 100);
+    const label = ad.fallT > 0 ? '算力空投降落中...' : ad.progress > 0 ? `📦 解码中 ${pct}%` : `📦 算力空投 (站圈 5s)`;
+    ctx.strokeText(label, 0, ad.radius + 18 - dropY);
+    ctx.fillStyle = ad.progress > 0 ? '#fde047' : '#7dd3fc';
+    ctx.fillText(label, 0, ad.radius + 18 - dropY);
+    ctx.restore();
   }
 
   renderPillar(ctx, pl, sid, time) {
@@ -1220,6 +1441,12 @@ export class WorldMap {
         targets.push({ x: sh.x, y: sh.y, color: sh.kind === 'heal' ? '#34d399' : '#fbbf24', label: sh.kind === 'heal' ? '回血' : '祭坛', priority: 1 });
       }
     }
+    if (this.merchant) {
+      targets.push({ x: this.merchant.x, y: this.merchant.y, color: '#fbbf24', label: '🛒黑市', priority: 2 });
+    }
+    if (this.airdrop) {
+      targets.push({ x: this.airdrop.x, y: this.airdrop.y, color: '#38bdf8', label: '📦空投', priority: 3 });
+    }
 
     for (const t of targets) {
       const sx = t.x - cam.x;
@@ -1300,6 +1527,15 @@ export class WorldMap {
     for (const ch of this.chests) {
       ctx.fillStyle = ch.golden ? '#fde047' : '#38bdf8';
       ctx.fillRect(ch.x * scaleX - 2, ch.y * scaleY - 2, 4, 4);
+    }
+
+    if (this.merchant) {
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath(); ctx.arc(this.merchant.x * scaleX, this.merchant.y * scaleY, 4.2, 0, Math.PI * 2); ctx.fill();
+    }
+    if (this.airdrop) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(this.airdrop.x * scaleX, this.airdrop.y * scaleY, 4.5, 0, Math.PI * 2); ctx.fill();
     }
 
     for (const pk of game.pickups) {

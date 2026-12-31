@@ -1,6 +1,6 @@
 import { CHARACTERS, getCharacterById, getCharacterOutfit } from '../data/characters.js?v=15';
-import { STAGES, getStageById } from '../data/stages.js?v=19';
-import { UPGRADES, RARITY_META, rollUpgradeChoices } from '../data/upgrades.js?v=10';
+import { STAGES, getStageById } from '../data/stages.js?v=22';
+import { UPGRADES, RARITY_META, rollUpgradeChoices } from '../data/upgrades.js?v=22';
 import { ACHIEVEMENTS, FEEDBACK_PRESETS, GUIDE_SECTIONS, SHOP_UPGRADES } from '../data/meta.js?v=21';
 
 export class ScreenManager {
@@ -108,7 +108,7 @@ export class ScreenManager {
   }
 
   hideAllOverlays() {
-    ['screen-title', 'screen-select', 'modal-levelup', 'modal-pause', 'modal-gameover', 'modal-settings', 'modal-meta', 'modal-coop'].forEach((id) => {
+    ['screen-title', 'screen-select', 'modal-levelup', 'modal-pause', 'modal-gameover', 'modal-settings', 'modal-meta', 'modal-coop', 'modal-market'].forEach((id) => {
       document.getElementById(id)?.classList.add('hidden');
     });
     this.stopPreviewLoop();
@@ -488,7 +488,7 @@ export class ScreenManager {
           ${exclCards.map((u) => {
             const rm = RARITY_META[u.rarity] || RARITY_META.rare;
             return `
-              <div class="excl-card-mini ${u.rarity === 'legendary' ? 'legendary' : ''}" style="border-color:${rm.border};">
+              <div class="excl-card-mini ${u.isEvolution ? 'evolution' : u.rarity === 'legendary' ? 'legendary' : ''}" style="border-color:${rm.border};">
                 <div class="excl-head">
                   <span class="excl-title">${u.icon} ${u.name.replace(/^专属 · /, '')}</span>
                   <span class="excl-rar" style="color:${rm.color}; border:1px solid ${rm.border};">${rm.label}</span>
@@ -815,7 +815,8 @@ export class ScreenManager {
     const chips = entries.map(([id, cnt]) => {
       const u = UPGRADES.find((item) => item.id === id);
       if (!u) return '';
-      return `<span class="build-chip ${u.charId ? 'char-chip' : ''}" title="${u.desc}">${u.icon} ${u.name.replace(/^专属 · /, '')} <b>×${cnt}</b></span>`;
+      const cls = u.isEvolution ? 'evo-chip' : u.charId ? 'char-chip' : '';
+      return `<span class="build-chip ${cls}" title="${u.desc}">${u.icon} ${u.name.replace(/^(专属|超武) · /, '')} <b>×${cnt}</b></span>`;
     }).join('');
     strip.innerHTML = `<span class="build-strip-label">当前构筑 (${entries.length})：</span>${chips}`;
     strip.classList.remove('hidden');
@@ -861,23 +862,24 @@ export class ScreenManager {
       const rm = RARITY_META[u.rarity] || RARITY_META.common;
       const curStack = player.upgradeStacks[u.id] || 0;
       const isChar = !!u.charId;
+      const isEvo = !!u.isEvolution;
       return `
-        <div class="upgrade-card ${isChar ? 'char-exclusive' : ''}" data-idx="${idx}" style="border-color:${isChar && u.rarity !== 'legendary' ? 'rgba(251,191,36,0.78)' : rm.border}; background:${rm.bg};">
+        <div class="upgrade-card ${isEvo ? 'evolution-card' : isChar ? 'char-exclusive' : ''}" data-idx="${idx}" style="border-color:${isEvo ? '#fde047' : isChar && u.rarity !== 'legendary' ? 'rgba(251,191,36,0.78)' : rm.border}; background:${rm.bg};">
           <div class="uc-top">
             <div style="display:flex;align-items:center;gap:8px;">
               <span class="uc-key">${idx + 1}</span>
               <span class="uc-icon">${u.icon}</span>
             </div>
             <div class="uc-top-right">
-              <span class="uc-tag ${isChar ? 'char-tag' : ''}">${u.tag || '通用'}</span>
+              <span class="uc-tag ${isChar || isEvo ? 'char-tag' : ''}">${u.tag || '通用'}</span>
               <span class="uc-rarity" style="color:${rm.color}; border:1px solid ${rm.border};">${rm.label}</span>
             </div>
           </div>
           <div class="uc-name">${u.name}</div>
           <div class="uc-desc">${u.desc}</div>
           <div class="uc-stack">
-            <span>当前层数：${curStack} / ${u.maxStacks}</span>
-            ${isChar ? '<span style="color:#fde047;">★ 角色专属流派</span>' : ''}
+            <span>${isEvo ? '★ 终极超武进化 (1/1)' : `当前层数：${curStack} / ${u.maxStacks}`}</span>
+            ${isEvo ? '<span style="color:#fde047;font-weight:900;">⚡ 超频质变</span>' : isChar ? '<span style="color:#fde047;">★ 角色专属流派</span>' : ''}
           </div>
         </div>
       `;
@@ -1351,6 +1353,64 @@ export class ScreenManager {
         this.returnToPause = false;
         this.game.resume();
       }
+    });
+
+    // Open-World Black Market Merchant Modal
+    const refreshMarketUi = () => {
+      const g = this.game?.gold || 0;
+      const gEl = document.getElementById('market-modal-gold');
+      if (gEl) gEl.textContent = String(g);
+      document.querySelectorAll('.btn-market-buy').forEach((btn) => {
+        const cost = Number(btn.dataset.cost || 0);
+        btn.disabled = g < cost;
+      });
+    };
+    this.openBlackMarket = () => {
+      if (!this.game || this.game.state !== 'playing' || !this.game.world?.merchant?.playerInside) return;
+      this.audio.playUiClick();
+      if (this.game.netMode === 'solo') this.game.pause();
+      else if (this.game.player) this.game.player.levelUpShield = Math.max(this.game.player.levelUpShield || 0, 5.0);
+      const fb = document.getElementById('market-feedback');
+      if (fb) fb.textContent = '';
+      refreshMarketUi();
+      document.getElementById('modal-market')?.classList.remove('hidden');
+    };
+    const closeBlackMarket = (resumeGame = true) => {
+      document.getElementById('modal-market')?.classList.add('hidden');
+      if (resumeGame && this.game) {
+        if (this.game.netMode === 'solo') this.game.resume();
+        else this.game.input?.onResumeGameplay?.();
+      }
+    };
+    document.getElementById('btn-open-market')?.addEventListener('click', () => this.openBlackMarket());
+    document.getElementById('btn-market-close')?.addEventListener('click', () => {
+      this.audio.playUiClick();
+      closeBlackMarket(true);
+    });
+    document.querySelectorAll('.btn-market-buy').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const itemId = btn.dataset.item;
+        const res = this.game?.buyBlackMarketItem?.(itemId);
+        const fb = document.getElementById('market-feedback');
+        if (!res) return;
+        if (fb) {
+          fb.style.color = res.ok ? '#4ade80' : '#fb7185';
+          fb.textContent = res.msg || '';
+        }
+        refreshMarketUi();
+        if (res.ok && res.openUpgrade) {
+          closeBlackMarket(false);
+          this.game.triggerBonusUpgradeModal('🛒 黑市神秘强化 — 高阶/超武卡池 3 选 1！', { guaranteeHighTier: true });
+        }
+      });
+    });
+
+    // Co-op Quick Emotes / Signals
+    document.querySelectorAll('.coop-emote-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.game?.sendCoopEmote?.(btn.dataset.icon || '💬', btn.dataset.text || '');
+      });
     });
   }
 }
