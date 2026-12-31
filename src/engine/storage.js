@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, FEEDBACK_PRESETS, SHOP_UPGRADES } from '../data/meta.js?v=25';
+import { ACHIEVEMENTS, FEEDBACK_PRESETS, SHOP_UPGRADES } from '../data/meta.js?v=26';
 
 const SAVE_KEY = 'ai_girls_compute_crisis_save_v170';
 

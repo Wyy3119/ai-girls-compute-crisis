@@ -1,7 +1,7 @@
 import { CHARACTERS, getCharacterById, getCharacterOutfit } from '../data/characters.js?v=15';
 import { STAGES, getStageById } from '../data/stages.js?v=24';
 import { UPGRADES, RARITY_META, rollUpgradeChoices } from '../data/upgrades.js?v=24';
-import { ACHIEVEMENTS, FEEDBACK_PRESETS, GUIDE_SECTIONS, SHOP_UPGRADES } from '../data/meta.js?v=25';
+import { ACHIEVEMENTS, FEEDBACK_PRESETS, GUIDE_SECTIONS, SHOP_UPGRADES } from '../data/meta.js?v=26';
 
 export class ScreenManager {
   constructor({ save, audio, assets, game, hud, coop = null }) {

@@ -1,11 +1,11 @@
-import { SaveManager } from './engine/storage.js?v=25';
-import { SoundEngine } from './engine/audio.js?v=25';
+import { SaveManager } from './engine/storage.js?v=26';
+import { SoundEngine } from './engine/audio.js?v=26';
 import { AssetStore } from './engine/assets.js?v=24';
 import { InputController } from './engine/input.js?v=24';
-import { GameEngine } from './engine/game.js?v=25';
+import { GameEngine } from './engine/game.js?v=26';
 import { CoopManager } from './engine/coop.js?v=22';
 import { HudController } from './ui/hud.js?v=24';
-import { ScreenManager } from './ui/screens.js?v=25';
+import { ScreenManager } from './ui/screens.js?v=26';
 
 // Compatibility polyfill for older mobile Safari / Android WebView / WeChat browsers lacking Canvas roundRect
 if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {

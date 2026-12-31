@@ -241,7 +241,7 @@ export class SoundEngine {
       }
       let audio = this.voiceCache.get(clipId);
       if (!audio) {
-        audio = new Audio(`./assets/voices/${clipId}.mp3?v=25`);
+        audio = new Audio(`./assets/voices/${clipId}.mp3?v=26`);
         audio.preload = 'auto';
         this.voiceCache.set(clipId, audio);
       }
