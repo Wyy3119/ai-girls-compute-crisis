@@ -181,7 +181,7 @@ export const GUIDE_SECTIONS = [
     title: '二次元角色设定与日语配音鸣谢',
     items: [
       'AI 娘基础形象设计参考自 @ZipZipPipe 开源同人设定（遵循 CC BY-NC-SA 4.0 协议）。',
-      '日语角色配音由 VOICEVOX 合成：GPT 白龙娘（VOICEVOX:九州そら）、DeepSeek 大肥鱼（VOICEVOX:雨晴はう）、Gemini 安卓猫（VOICEVOX:春日部つむぎ）、Grok 赛博魔丸（VOICEVOX:あんこもん）、Claude 大小姐（VOICEVOX:四国めたん）、战斗播报（VOICEVOX:Voidoll CV:丹下桜）。',
+      '日语角色配音由 VOICEVOX 合成：GPT 白龙娘（VOICEVOX:九州そら）、DeepSeek 大肥鱼（VOICEVOX:雨晴はう）、Gemini 安卓猫（VOICEVOX:春日部つむぎ）、Grok 赛博魔丸（VOICEVOX:ユーレイちゃん CV:神崎零）、Claude 大小姐（VOICEVOX:四国めたん）、战斗播报（VOICEVOX:Voidoll CV:丹下桜）。',
     ],
   },
 ];
