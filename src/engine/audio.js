@@ -241,7 +241,7 @@ export class SoundEngine {
       }
       let audio = this.voiceCache.get(clipId);
       if (!audio) {
-        audio = new Audio(`./assets/voices/${clipId}.mp3?v=28`);
+        audio = new Audio(`./assets/voices/${clipId}.mp3?v=29`);
         audio.preload = 'auto';
         this.voiceCache.set(clipId, audio);
       }
@@ -258,7 +258,7 @@ export class SoundEngine {
 
       this._duckBgm(true);
       clearTimeout(this._duckTimer);
-      this._duckTimer = setTimeout(restore, 4800);
+      this._duckTimer = setTimeout(restore, 7000);
       const pr = audio.play();
       if (pr && pr.catch) pr.catch(restore);
     } catch {
