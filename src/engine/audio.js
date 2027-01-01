@@ -190,7 +190,7 @@ export class SoundEngine {
       const data = this.noiseBuffer.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     }
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state !== 'running') {
       this.ctx.resume().catch(() => {});
       try {
         const b = this.ctx.createBuffer(1, 1, 22050);
@@ -241,12 +241,15 @@ export class SoundEngine {
       }
       let audio = this.voiceCache.get(clipId);
       if (!audio) {
-        audio = new Audio(`./assets/voices/${clipId}.mp3?v=34`);
+        audio = new Audio(`./assets/voices/${clipId}.mp3?v=35`);
         audio.preload = 'auto';
+        audio.playsInline = true;
         this.voiceCache.set(clipId, audio);
       }
       audio.volume = Math.max(0, Math.min(1, this.voiceGain));
-      audio.currentTime = 0;
+      if (audio.readyState >= 1) {
+        try { audio.currentTime = 0; } catch {}
+      }
       this.currentVoiceAudio = audio;
 
       const restore = () => {
@@ -254,7 +257,10 @@ export class SoundEngine {
         this._duckBgm(false);
       };
       audio.onended = restore;
-      audio.onerror = restore;
+      audio.onerror = () => {
+        this.voiceCache.delete(clipId);
+        restore();
+      };
 
       this._duckBgm(true);
       clearTimeout(this._duckTimer);

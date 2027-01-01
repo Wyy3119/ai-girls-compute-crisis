@@ -1,5 +1,5 @@
 import { SaveManager } from './engine/storage.js?v=34';
-import { SoundEngine } from './engine/audio.js?v=34';
+import { SoundEngine } from './engine/audio.js?v=35';
 import { AssetStore } from './engine/assets.js?v=24';
 import { InputController } from './engine/input.js?v=24';
 import { GameEngine } from './engine/game.js?v=34';
@@ -89,14 +89,19 @@ async function bootstrap() {
 
   screens = new ScreenManager({ save, audio, assets, game, hud, coop });
 
-  // Unlock Web Audio cleanly on first pointer/key gesture
-  const unlockOnce = () => {
-    audio.unlock();
-    window.removeEventListener('pointerdown', unlockOnce);
-    window.removeEventListener('keydown', unlockOnce);
+  // Reliably unlock & auto-resume Web Audio on any user gesture or app/tab return (fixes iOS/Safari/Chrome silent suspension!)
+  const ensureAudio = () => {
+    if (!audio.ctx || audio.ctx.state !== 'running') {
+      audio.unlock();
+    }
   };
-  window.addEventListener('pointerdown', unlockOnce);
-  window.addEventListener('keydown', unlockOnce);
+  window.addEventListener('pointerdown', ensureAudio, { passive: true });
+  window.addEventListener('touchend', ensureAudio, { passive: true });
+  window.addEventListener('click', ensureAudio, { passive: true });
+  window.addEventListener('keydown', ensureAudio, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) ensureAudio();
+  });
 
   await assets.preloadAll();
   screens.showTitle();
